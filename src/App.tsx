@@ -4,8 +4,10 @@ import { SupplyChainSimulator } from './components/SupplyChainSimulator';
 import { QuizEngine, type QuizMode } from './components/QuizEngine';
 import { DataAndSourcesLedger } from './components/DataAndSourcesLedger';
 import { VERIFIED_STATS, type QuizAxisId } from './data/logisticsData';
+import heroImage from './assets/images/logistics_supply_chain_1796489379420.jpg';
 
-const HERO_IMAGE_SRC = `${import.meta.env.BASE_URL}logistics_supply_chain_1796489379420.jpg`;
+const HERO_IMAGE_SRC = heroImage;
+
 export default function App() {
   const [quizMode, setQuizMode] = useState<QuizMode>('teams_vf');
   const [selectedAxis, setSelectedAxis] = useState<QuizAxisId | 'all'>('all');
