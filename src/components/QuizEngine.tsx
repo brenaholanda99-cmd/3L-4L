@@ -320,7 +320,7 @@ export function QuizEngine({
 
           {(typeof window === 'undefined' || window.location.protocol.startsWith('http')) && (
             <a
-              href="/quiz-terceirizacao-quarteirizacao.html"
+             href={`${import.meta.env.BASE_URL}quiz-terceirizacao-quarteirizacao.html`}
               download="quiz-terceirizacao-quarteirizacao.html"
               className="inline-flex min-h-[40px] items-center gap-2 rounded-lg bg-slate-900 px-3.5 py-2 text-xs font-semibold text-white transition-colors hover:bg-slate-800 whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
             >
