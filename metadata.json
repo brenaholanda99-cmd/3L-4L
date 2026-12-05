@@ -1,0 +1,8 @@
+{
+  "name": "Cadeia Logística — Quiz de Terceirização e Quarteirização",
+  "description": "Quiz interativo e simulador de modelos logísticos (1PL a 5PL) sobre terceirização, quarteirização, legislação brasileira e indicadores reais do mercado.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
