@@ -19,9 +19,10 @@ import {
   type QuizQuestion,
 } from '../data/logisticsData';
 import { getDefaultQuizUrl, QrCodeModal } from './QrCodeAccess';
+import { KahootMultiplayerQuiz } from './KahootMultiplayerQuiz';
 import { TeamTrueFalseQuiz } from './TeamTrueFalseQuiz';
 
-export type QuizMode = 'teams_vf' | 'individual';
+export type QuizMode = 'live_kahoot' | 'teams_vf' | 'individual';
 
 interface QuizEngineProps {
   quizMode: QuizMode;
@@ -249,8 +250,21 @@ export function QuizEngine({
           <div
             role="tablist"
             aria-label="Formato do quiz"
-            className="flex items-center gap-1 rounded-xl border border-slate-200 bg-slate-100 p-1"
+            className="flex flex-wrap items-center gap-1 rounded-xl border border-slate-200 bg-slate-100 p-1"
           >
+            <button
+              type="button"
+              role="tab"
+              aria-selected={quizMode === 'live_kahoot'}
+              onClick={() => onChangeQuizMode('live_kahoot')}
+              className={`min-h-[36px] rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-all whitespace-nowrap shrink-0 ${
+                quizMode === 'live_kahoot'
+                  ? 'bg-white text-slate-900 shadow-sm'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              Sala ao Vivo (Kahoot)
+            </button>
             <button
               type="button"
               role="tab"
@@ -262,7 +276,7 @@ export function QuizEngine({
                   : 'text-slate-600 hover:text-slate-900'
               }`}
             >
-              V ou F · 8 Equipes
+              Modo Local (1 Tela)
             </button>
             <button
               type="button"
@@ -331,7 +345,9 @@ export function QuizEngine({
         </div>
       </div>
 
-      {quizMode === 'teams_vf' ? (
+      {quizMode === 'live_kahoot' ? (
+        <KahootMultiplayerQuiz />
+      ) : quizMode === 'teams_vf' ? (
         <TeamTrueFalseQuiz qrUrl={qrUrl} onOpenQrModal={() => setQrOpen(true)} />
       ) : (
         <>

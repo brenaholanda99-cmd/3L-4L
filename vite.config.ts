@@ -6,7 +6,7 @@ import {defineConfig} from 'vite';
 
 export default defineConfig(() => {
   return {
-    base: '/3L-4L/',
+    base: process.env.GITHUB_ACTIONS ? '/3L-4L/' : '/',
     plugins: [
       react(),
       tailwindcss(),
