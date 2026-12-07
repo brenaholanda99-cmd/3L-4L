@@ -102,12 +102,12 @@ export default function App() {
       />
 
       {/* Top Bar Contract: 3 zones separated by gap-8 */}
-      <header className="sticky top-0 z-30 border-b border-slate-200 bg-white/95 backdrop-blur-sm dark:border-slate-800 dark:bg-slate-900/95">
+      <header className="spotlight-header sticky top-0 z-30 border-b border-slate-200 bg-white/95 backdrop-blur-sm dark:border-slate-800 dark:bg-slate-900/95">
         <div className="mx-auto flex max-w-[1200px] items-center justify-between gap-8 px-4 py-3.5 sm:px-6 lg:px-8">
           {/* Zone 1: Single-line Brand Wordmark */}
           <a
             href="#visao-geral"
-            className="font-display text-lg font-bold tracking-tight text-slate-900 whitespace-nowrap shrink-0 dark:text-slate-100"
+            className="spotlight-item font-display text-lg font-bold tracking-tight text-slate-900 whitespace-nowrap shrink-0 dark:text-slate-100"
           >
             Cadeia Logística
           </a>
@@ -120,32 +120,32 @@ export default function App() {
             >
               <a
                 href="#visao-geral"
-                className="transition-colors hover:text-slate-900 hover:underline underline-offset-4 whitespace-nowrap shrink-0 dark:hover:text-white"
+                className="spotlight-item transition-colors hover:text-slate-900 hover:underline underline-offset-4 whitespace-nowrap shrink-0 dark:hover:text-white"
               >
                 Visão Geral
               </a>
               <a
                 href="#simulador"
-                className="transition-colors hover:text-slate-900 hover:underline underline-offset-4 whitespace-nowrap shrink-0 dark:hover:text-white"
+                className="spotlight-item transition-colors hover:text-slate-900 hover:underline underline-offset-4 whitespace-nowrap shrink-0 dark:hover:text-white"
               >
                 Simulador 1PL–5PL
               </a>
               <a
                 href="#quiz"
-                className="transition-colors hover:text-slate-900 hover:underline underline-offset-4 whitespace-nowrap shrink-0 dark:hover:text-white"
+                className="spotlight-item transition-colors hover:text-slate-900 hover:underline underline-offset-4 whitespace-nowrap shrink-0 dark:hover:text-white"
               >
                 Quiz
               </a>
               <a
                 href="#dados"
-                className="transition-colors hover:text-slate-900 hover:underline underline-offset-4 whitespace-nowrap shrink-0 dark:hover:text-white"
+                className="spotlight-item transition-colors hover:text-slate-900 hover:underline underline-offset-4 whitespace-nowrap shrink-0 dark:hover:text-white"
               >
                 Dados & Fontes
               </a>
             </nav>
           )}
 
-          {/* Zone 3: Theme, Sound & 1 primary CTA */}
+          {/* Zone 3: Theme, Sound & Focus exit */}
           <div className="flex items-center gap-2 shrink-0">
             <button
               type="button"
@@ -153,7 +153,7 @@ export default function App() {
               aria-pressed={soundEnabled}
               aria-label={soundEnabled ? 'Desativar sons do quiz' : 'Ativar sons do quiz'}
               title={soundEnabled ? 'Som ativado' : 'Som desativado'}
-              className="inline-flex h-10 w-10 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-700 transition-colors hover:bg-slate-50 hover:text-slate-900 shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
+              className="spotlight-item inline-flex h-10 w-10 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-700 transition-colors hover:bg-slate-50 hover:text-slate-900 shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
             >
               {soundEnabled ? (
                 <Volume2 className="h-4 w-4" aria-hidden="true" />
@@ -168,7 +168,7 @@ export default function App() {
               aria-pressed={theme === 'dark'}
               aria-label={theme === 'dark' ? 'Ativar tema claro' : 'Ativar tema escuro'}
               title={theme === 'dark' ? 'Tema claro' : 'Tema escuro'}
-              className="inline-flex h-10 w-10 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-700 transition-colors hover:bg-slate-50 hover:text-slate-900 shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
+              className="spotlight-item inline-flex h-10 w-10 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-700 transition-colors hover:bg-slate-50 hover:text-slate-900 shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
             >
               {theme === 'dark' ? (
                 <Sun className="h-4 w-4 text-amber-400" aria-hidden="true" />
@@ -181,7 +181,7 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => setIsQuizFocused(false)}
-                className="inline-flex min-h-[40px] items-center justify-center rounded-lg border border-slate-200 bg-white px-4 py-2 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-50 whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
+                className="spotlight-item inline-flex min-h-[40px] items-center justify-center rounded-lg border border-slate-200 bg-white px-4 py-2 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-50 whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
               >
                 Ver página completa
               </button>
@@ -195,13 +195,13 @@ export default function App() {
         {!isQuizFocused && (
         <section
           id="visao-geral"
-          className="border-b border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900"
+          className="spotlight-section border-b border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900"
           aria-labelledby="hero-heading"
         >
           <div className="mx-auto max-w-[1200px] px-4 py-12 sm:px-6 lg:px-8 lg:py-16">
             <div className="grid grid-cols-1 gap-10 lg:grid-cols-12 lg:items-stretch">
               {/* Hero Copy (6 cols) */}
-              <div data-reveal="" className="flex flex-col justify-center lg:col-span-6">
+              <div data-reveal="" className="spotlight-dim flex flex-col justify-center lg:col-span-6">
                 <p className="text-xs font-medium tracking-wide text-sky-700 dark:text-sky-400">
                   Terceirização (3PL) & Quarteirização (4PL) na Logística
                 </p>
@@ -221,11 +221,11 @@ export default function App() {
                   e em levantamentos do ILOS, ABOL, CNI, DIEESE e STF.
                 </p>
 
-                <div className="mt-7 flex flex-wrap items-center gap-3">
+                <div className="spotlight-group mt-7 flex flex-wrap items-center gap-3">
                   <button
                     type="button"
                     onClick={() => scrollToQuiz('live_kahoot', 'all')}
-                    className="inline-flex min-h-[44px] items-center gap-2 rounded-lg bg-sky-600 px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-sky-700 whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-600"
+                    className="spotlight-item inline-flex min-h-[44px] items-center gap-2 rounded-lg bg-sky-600 px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-sky-700 whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-600"
                   >
                     <span>Iniciar Quiz (8 equipes)</span>
                     <ArrowRight className="h-4 w-4" aria-hidden="true" />
@@ -233,7 +233,7 @@ export default function App() {
 
                   <a
                     href="#simulador"
-                    className="inline-flex min-h-[44px] items-center gap-2 rounded-lg border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 transition-colors hover:bg-slate-50 whitespace-nowrap shrink-0 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
+                    className="spotlight-item inline-flex min-h-[44px] items-center gap-2 rounded-lg border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 transition-colors hover:bg-slate-50 whitespace-nowrap shrink-0 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
                   >
                     <span>Explorar simulador 1PL–5PL</span>
                     <ArrowDown className="h-4 w-4" aria-hidden="true" />
@@ -269,12 +269,12 @@ export default function App() {
             </div>
 
             {/* Full-Width 4-Column Verified KPI Strip */}
-            <div className="mt-10 grid grid-cols-1 gap-4 border-t border-slate-200 pt-8 sm:grid-cols-2 lg:grid-cols-4 dark:border-slate-800">
+            <div className="spotlight-cards mt-10 grid grid-cols-1 gap-4 border-t border-slate-200 pt-8 sm:grid-cols-2 lg:grid-cols-4 dark:border-slate-800">
               {VERIFIED_STATS.map((stat) => (
                 <div
                   key={stat.id}
                   data-reveal=""
-                  className="rounded-xl border border-slate-200 bg-slate-50/70 p-4 dark:border-slate-800 dark:bg-slate-800/60"
+                  className="spotlight-card rounded-xl border border-slate-200 bg-slate-50/70 p-4 dark:border-slate-800 dark:bg-slate-800/60"
                 >
                   <div className="flex items-baseline justify-between gap-2">
                     <span className="font-mono text-2xl font-semibold text-slate-900 tabular-nums dark:text-slate-50">
