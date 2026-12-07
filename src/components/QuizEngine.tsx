@@ -10,8 +10,10 @@ import {
   QrCode,
   RotateCcw,
   Target,
+  Trophy,
   Volume2,
   VolumeX,
+  X,
   XCircle,
 } from 'lucide-react';
 import {
@@ -35,6 +37,8 @@ interface QuizEngineProps {
   resetToken: number;
   soundEnabled?: boolean;
   onToggleSound?: () => void;
+  isQuizFocused?: boolean;
+  onQuizFocusChange?: (focused: boolean) => void;
 }
 
 const OPTION_LETTERS = ['A', 'B', 'C', 'D'] as const;
@@ -48,6 +52,8 @@ export function QuizEngine({
   resetToken,
   soundEnabled = true,
   onToggleSound,
+  isQuizFocused = false,
+  onQuizFocusChange,
 }: QuizEngineProps) {
   const [retryIds, setRetryIds] = useState<string[] | null>(null);
   const [currentIndex, setCurrentIndex] = useState(0);
@@ -59,6 +65,22 @@ export function QuizEngine({
   const [reviewFilter, setReviewFilter] = useState<'all' | 'wrong' | 'correct'>('all');
   const [qrOpen, setQrOpen] = useState(false);
   const [qrUrl, setQrUrl] = useState<string>(() => getDefaultQuizUrl());
+  const [individualRankingOpen, setIndividualRankingOpen] = useState(false);
+  const [hasActiveMatchInMode, setHasActiveMatchInMode] = useState(false);
+
+  const handleModeActiveChange = useCallback(
+    (active: boolean) => {
+      setHasActiveMatchInMode(active);
+      onQuizFocusChange?.(active);
+    },
+    [onQuizFocusChange]
+  );
+
+  useEffect(() => {
+    if (quizMode === 'individual') {
+      setHasActiveMatchInMode(false);
+    }
+  }, [quizMode]);
 
   const activeQuestions: QuizQuestion[] = useMemo(() => {
     if (retryIds && retryIds.length > 0) {
@@ -239,23 +261,41 @@ export function QuizEngine({
   return (
     <section
       id="quiz"
-      className="mx-auto max-w-[1200px] px-4 py-14 sm:px-6 lg:px-8"
+      className={`mx-auto max-w-[1200px] px-4 sm:px-6 lg:px-8 ${
+        isQuizFocused ? 'py-6 sm:py-8' : 'py-14'
+      }`}
       aria-labelledby="quiz-heading"
     >
-      {/* Header & Track Selector */}
-      <div className="mb-8 flex flex-col gap-5 border-b border-slate-200 pb-6 lg:flex-row lg:items-end lg:justify-between dark:border-slate-800">
-        <div className="max-w-2xl">
-          <p className="text-xs font-medium tracking-wide text-sky-700 dark:text-sky-400">
-            Avaliação Interativa · Conteúdo Programático + Fontes Verificadas
+      {!isQuizFocused && hasActiveMatchInMode && onQuizFocusChange && (
+        <div className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-sky-200 bg-sky-50/70 px-5 py-3.5 dark:border-sky-800 dark:bg-sky-950/35">
+          <p className="text-xs font-medium text-sky-900 dark:text-sky-100">
+            Há uma partida em andamento. Volte ao modo focado para destacar a pergunta, opções e ranking.
           </p>
-          <h2
-            id="quiz-heading"
-            className="mt-2 text-2xl font-semibold tracking-tight text-slate-900 sm:text-3xl dark:text-slate-50"
-            style={{ textWrap: 'balance' }}
+          <button
+            type="button"
+            onClick={() => onQuizFocusChange(true)}
+            className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg bg-sky-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-sky-700 whitespace-nowrap shrink-0"
           >
-            Quiz de Terceirização e Quarteirização na Logística
-          </h2>
+            <span>Focar no quiz</span>
+          </button>
         </div>
+      )}
+
+      {/* Header & Track Selector (Hidden in Focus Mode so screen focuses on question & options) */}
+      {!isQuizFocused && (
+        <div className="mb-8 flex flex-col gap-5 border-b border-slate-200 pb-6 lg:flex-row lg:items-end lg:justify-between dark:border-slate-800">
+          <div className="max-w-2xl">
+            <p className="text-xs font-medium tracking-wide text-sky-700 dark:text-sky-400">
+              Avaliação Interativa · Conteúdo Programático + Fontes Verificadas
+            </p>
+            <h2
+              id="quiz-heading"
+              className="mt-2 text-2xl font-semibold tracking-tight text-slate-900 sm:text-3xl dark:text-slate-50"
+              style={{ textWrap: 'balance' }}
+            >
+              Quiz de Terceirização e Quarteirização na Logística
+            </h2>
+          </div>
 
         {/* Mode & Timer Controls */}
         <div className="flex flex-wrap items-center gap-3">
@@ -372,52 +412,59 @@ export function QuizEngine({
           )}
         </div>
       </div>
+      )}
 
       {quizMode === 'live_kahoot' ? (
-        <KahootMultiplayerQuiz />
+        <KahootMultiplayerQuiz onActiveGameChange={handleModeActiveChange} />
       ) : quizMode === 'teams_vf' ? (
-        <TeamTrueFalseQuiz qrUrl={qrUrl} onOpenQrModal={() => setQrOpen(true)} />
+        <TeamTrueFalseQuiz
+          qrUrl={qrUrl}
+          onOpenQrModal={() => setQrOpen(true)}
+          onActiveGameChange={handleModeActiveChange}
+        />
       ) : (
         <>
           {/* Thematic Filter Tabs */}
-          <div className="mb-8 flex flex-wrap items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-100 p-1.5 dark:border-slate-800 dark:bg-slate-900">
-            <button
-              type="button"
-              onClick={() => onSelectAxis('all')}
-              className={`min-h-[40px] rounded-lg px-3.5 py-2 text-xs font-semibold transition-all duration-150 whitespace-nowrap shrink-0 ${
-                selectedAxis === 'all' && !retryIds
-                  ? 'bg-white text-slate-900 shadow-sm dark:bg-slate-800 dark:text-slate-100'
-                  : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100'
-              }`}
-            >
-              Quiz Completo ({QUIZ_QUESTIONS.length})
-            </button>
-            {QUIZ_AXES.map((axis) => {
-              const count = QUIZ_QUESTIONS.filter((q) => q.axis === axis.id).length;
-              const active = selectedAxis === axis.id && !retryIds;
-              return (
-                <button
-                  key={axis.id}
-                  type="button"
-                  onClick={() => onSelectAxis(axis.id)}
-                  className={`min-h-[40px] rounded-lg px-3.5 py-2 text-xs font-semibold transition-all duration-150 whitespace-nowrap shrink-0 ${
-                    active
-                      ? 'bg-white text-slate-900 shadow-sm dark:bg-slate-800 dark:text-slate-100'
-                      : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100'
-                  }`}
-                >
-                  {axis.shortTitle} ({count})
-                </button>
-              );
-            })}
-          </div>
+          {!isQuizFocused && (
+            <div className="mb-8 flex flex-wrap items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-100 p-1.5 dark:border-slate-800 dark:bg-slate-900">
+              <button
+                type="button"
+                onClick={() => onSelectAxis('all')}
+                className={`min-h-[40px] rounded-lg px-3.5 py-2 text-xs font-semibold transition-all duration-150 whitespace-nowrap shrink-0 ${
+                  selectedAxis === 'all' && !retryIds
+                    ? 'bg-white text-slate-900 shadow-sm dark:bg-slate-800 dark:text-slate-100'
+                    : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100'
+                }`}
+              >
+                Quiz Completo ({QUIZ_QUESTIONS.length})
+              </button>
+              {QUIZ_AXES.map((axis) => {
+                const count = QUIZ_QUESTIONS.filter((q) => q.axis === axis.id).length;
+                const active = selectedAxis === axis.id && !retryIds;
+                return (
+                  <button
+                    key={axis.id}
+                    type="button"
+                    onClick={() => onSelectAxis(axis.id)}
+                    className={`min-h-[40px] rounded-lg px-3.5 py-2 text-xs font-semibold transition-all duration-150 whitespace-nowrap shrink-0 ${
+                      active
+                        ? 'bg-white text-slate-900 shadow-sm dark:bg-slate-800 dark:text-slate-100'
+                        : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100'
+                    }`}
+                  >
+                    {axis.shortTitle} ({count})
+                  </button>
+                );
+              })}
+            </div>
+          )}
 
           {/* Main Quiz Stage or Results View */}
           {!isCompleted && currentQuestion ? (
-            <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:items-start">
-              {/* Question Stage (8 cols) */}
-              <div className="rounded-2xl border border-slate-200 bg-white p-6 sm:p-8 lg:col-span-8 dark:border-slate-800 dark:bg-slate-900">
-                {/* Quiet Inline Metadata Row (Zero-Pill Rule) */}
+            <div className="mx-auto max-w-4xl">
+              {/* Question Stage */}
+              <div className="rounded-2xl border border-slate-200 bg-white p-6 sm:p-8 dark:border-slate-800 dark:bg-slate-900">
+                {/* Quiet Inline Metadata Row + Progresso Icon */}
                 <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4 text-xs text-slate-500 dark:border-slate-800 dark:text-slate-400">
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="font-mono font-semibold text-slate-900 tabular-nums dark:text-slate-100">
@@ -432,23 +479,47 @@ export function QuizEngine({
                     <span>Nível {currentQuestion.difficulty}</span>
                   </div>
 
-                  {timedMode && (
-                    <div
-                      className={`flex items-center gap-1.5 font-mono text-xs font-semibold tabular-nums ${
-                        secondsLeft <= 10 && !hasAnswered
-                          ? 'text-red-600 dark:text-red-400'
-                          : 'text-slate-700 dark:text-slate-300'
-                      }`}
+                  <div className="flex items-center gap-2.5">
+                    {timedMode && (
+                      <div
+                        className={`flex items-center gap-1.5 font-mono text-xs font-semibold tabular-nums ${
+                          secondsLeft <= 10 && !hasAnswered
+                            ? 'text-red-600 dark:text-red-400'
+                            : 'text-slate-700 dark:text-slate-300'
+                        }`}
+                      >
+                        <Clock className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span>{hasAnswered ? 'Respondida' : `${secondsLeft}s`}</span>
+                      </div>
+                    )}
+
+                    <button
+                      type="button"
+                      onClick={() => setIndividualRankingOpen(true)}
+                      aria-label="Abrir desempenho e mapa de questões"
+                      className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-semibold text-slate-800 transition-colors hover:border-sky-400 hover:bg-sky-50/60 whitespace-nowrap shrink-0 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:hover:border-sky-500 dark:hover:bg-slate-700"
                     >
-                      <Clock className="h-3.5 w-3.5" aria-hidden="true" />
-                      <span>{hasAnswered ? 'Respondida' : `${secondsLeft}s`}</span>
-                    </div>
-                  )}
+                      <Trophy className="h-3.5 w-3.5 text-amber-600 dark:text-amber-400" aria-hidden="true" />
+                      <span className="font-mono tabular-nums">
+                        {correctCount}/{answeredCount || 0}
+                      </span>
+                    </button>
+
+                    {onQuizFocusChange && (
+                      <button
+                        type="button"
+                        onClick={() => onQuizFocusChange(!isQuizFocused)}
+                        className="inline-flex min-h-[36px] items-center rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-50 whitespace-nowrap shrink-0 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
+                      >
+                        {isQuizFocused ? 'Ver página' : 'Tela focada'}
+                      </button>
+                    )}
+                  </div>
                 </div>
 
                 {/* Question Prompt */}
                 <h3
-                  className="mt-6 text-lg font-semibold leading-snug text-slate-900 sm:text-xl dark:text-slate-50"
+                  className="mt-6 text-xl font-semibold leading-snug text-slate-900 sm:text-2xl dark:text-slate-50"
                   style={{ textWrap: 'balance' }}
                 >
                   {currentQuestion.prompt}
@@ -616,90 +687,6 @@ export function QuizEngine({
                   </div>
                 )}
               </div>
-
-              {/* Right Control & Progress Deck (4 cols) */}
-              <aside className="rounded-2xl border border-slate-200 bg-white p-6 lg:col-span-4 dark:border-slate-800 dark:bg-slate-900">
-                <div className="flex items-center justify-between border-b border-slate-100 pb-4 dark:border-slate-800">
-                  <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
-                    Painel da avaliação
-                  </h3>
-                  <span className="font-mono text-xs text-slate-500 tabular-nums dark:text-slate-400">
-                    {answeredCount}/{activeQuestions.length} respondidas
-                  </span>
-                </div>
-
-                {/* Live Metrics */}
-                <div className="mt-4 grid grid-cols-2 gap-3">
-                  <div className="rounded-xl bg-slate-50 p-3.5 dark:bg-slate-800/70">
-                    <span className="text-xs text-slate-500 dark:text-slate-400">Acertos atuais</span>
-                    <p className="mt-1 font-mono text-xl font-semibold text-slate-900 tabular-nums dark:text-slate-50">
-                      {correctCount}
-                      <span className="text-sm font-normal text-slate-400">
-                        /{answeredCount || 0}
-                      </span>
-                    </p>
-                  </div>
-                  <div className="rounded-xl bg-slate-50 p-3.5 dark:bg-slate-800/70">
-                    <span className="text-xs text-slate-500 dark:text-slate-400">Aproveitamento</span>
-                    <p className="mt-1 font-mono text-xl font-semibold text-slate-900 tabular-nums dark:text-slate-50">
-                      {answeredCount > 0 ? Math.round((correctCount / answeredCount) * 100) : 0}%
-                    </p>
-                  </div>
-                </div>
-
-                {/* Question Navigator Matrix */}
-                <div className="mt-6">
-                  <p className="mb-2.5 text-xs font-medium text-slate-600 dark:text-slate-400">
-                    Navegação rápida
-                  </p>
-                  <div className="grid grid-cols-4 gap-2">
-                    {activeQuestions.map((q, idx) => {
-                      const ans = answers[q.id];
-                      const isCurrent = idx === currentIndex;
-                      const qCorrect = ans !== undefined && ans === q.correctIndex;
-                      const qWrong = ans !== undefined && ans !== q.correctIndex;
-
-                      let btnClass =
-                        'border-slate-200 bg-white text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700';
-                      if (qCorrect) {
-                        btnClass =
-                          'border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300';
-                      } else if (qWrong) {
-                        btnClass =
-                          'border-red-200 bg-red-50 text-red-800 dark:border-red-700 dark:bg-red-950/60 dark:text-red-300';
-                      }
-                      if (isCurrent) {
-                        btnClass +=
-                          ' ring-2 ring-sky-600 ring-offset-1 dark:ring-offset-slate-900 font-bold';
-                      }
-
-                      return (
-                        <button
-                          key={q.id}
-                          type="button"
-                          onClick={() => {
-                            setShowHint(false);
-                            setCurrentIndex(idx);
-                          }}
-                          className={`flex h-10 items-center justify-center rounded-lg border font-mono text-xs transition-all tabular-nums ${btnClass}`}
-                          aria-label={`Ir para questão ${idx + 1}`}
-                        >
-                          {String(idx + 1).padStart(2, '0')}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-
-                <div className="mt-6 border-t border-slate-100 pt-4 text-xs leading-relaxed text-slate-500 dark:border-slate-800 dark:text-slate-400">
-                  Atalhos de teclado:{' '}
-                  <span className="font-mono text-slate-700 dark:text-slate-200">1–4</span> ou{' '}
-                  <span className="font-mono text-slate-700 dark:text-slate-200">A–D</span> selecionam
-                  a resposta;{' '}
-                  <span className="font-mono text-slate-700 dark:text-slate-200">Enter</span> avança
-                  para a próxima.
-                </div>
-              </aside>
             </div>
           ) : (
             /* Diagnostic Results View */
@@ -903,6 +890,101 @@ export function QuizEngine({
             </div>
           )}
         </>
+      )}
+
+      {/* Individual Mode Progress & Question Navigator Modal */}
+      {individualRankingOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4 backdrop-blur-xs dark:bg-slate-950/75"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Desempenho e navegação rápida"
+          onClick={() => setIndividualRankingOpen(false)}
+        >
+          <div
+            className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 shadow-xl dark:border-slate-800 dark:bg-slate-900"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between border-b border-slate-100 pb-4 dark:border-slate-800">
+              <div className="flex items-center gap-2.5">
+                <Trophy className="h-4 w-4 text-amber-600 dark:text-amber-400" aria-hidden="true" />
+                <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+                  Painel da avaliação
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIndividualRankingOpen(false)}
+                aria-label="Fechar painel"
+                className="flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+              >
+                <X className="h-4 w-4" aria-hidden="true" />
+              </button>
+            </div>
+
+            <div className="mt-4 grid grid-cols-2 gap-3">
+              <div className="rounded-xl bg-slate-50 p-3.5 dark:bg-slate-800/70">
+                <span className="text-xs text-slate-500 dark:text-slate-400">Acertos atuais</span>
+                <p className="mt-1 font-mono text-xl font-semibold text-slate-900 tabular-nums dark:text-slate-50">
+                  {correctCount}
+                  <span className="text-sm font-normal text-slate-400">
+                    /{answeredCount || 0}
+                  </span>
+                </p>
+              </div>
+              <div className="rounded-xl bg-slate-50 p-3.5 dark:bg-slate-800/70">
+                <span className="text-xs text-slate-500 dark:text-slate-400">Aproveitamento</span>
+                <p className="mt-1 font-mono text-xl font-semibold text-slate-900 tabular-nums dark:text-slate-50">
+                  {answeredCount > 0 ? Math.round((correctCount / answeredCount) * 100) : 0}%
+                </p>
+              </div>
+            </div>
+
+            <div className="mt-5">
+              <p className="mb-2.5 text-xs font-medium text-slate-600 dark:text-slate-400">
+                Navegação rápida ({answeredCount}/{activeQuestions.length} respondidas)
+              </p>
+              <div className="grid grid-cols-4 gap-2">
+                {activeQuestions.map((q, idx) => {
+                  const ans = answers[q.id];
+                  const isCurrent = idx === currentIndex;
+                  const qCorrect = ans !== undefined && ans === q.correctIndex;
+                  const qWrong = ans !== undefined && ans !== q.correctIndex;
+
+                  let btnClass =
+                    'border-slate-200 bg-white text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700';
+                  if (qCorrect) {
+                    btnClass =
+                      'border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300';
+                  } else if (qWrong) {
+                    btnClass =
+                      'border-red-200 bg-red-50 text-red-800 dark:border-red-700 dark:bg-red-950/60 dark:text-red-300';
+                  }
+                  if (isCurrent) {
+                    btnClass +=
+                      ' ring-2 ring-sky-600 ring-offset-1 dark:ring-offset-slate-900 font-bold';
+                  }
+
+                  return (
+                    <button
+                      key={q.id}
+                      type="button"
+                      onClick={() => {
+                        setShowHint(false);
+                        setCurrentIndex(idx);
+                        setIndividualRankingOpen(false);
+                      }}
+                      className={`flex h-10 items-center justify-center rounded-lg border font-mono text-xs transition-all tabular-nums ${btnClass}`}
+                      aria-label={`Ir para questão ${idx + 1}`}
+                    >
+                      {String(idx + 1).padStart(2, '0')}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+        </div>
       )}
 
       <QrCodeModal

@@ -18,6 +18,7 @@ import {
   RotateCcw,
   Scale,
   Settings2,
+  Trophy,
   Users,
   Wifi,
   WifiOff,
@@ -32,9 +33,14 @@ import {
   startP2PHostRoom,
   type P2PRoomController,
 } from '../utils/p2pRoomEngine';
+import { LiveRankingModal, type RankingEntry } from './LiveRankingModal';
 import { TopThreePodium } from './TopThreePodium';
 
 type TransportKind = 'server' | 'p2p';
+
+interface KahootMultiplayerQuizProps {
+  onActiveGameChange?: (isActive: boolean) => void;
+}
 
 function getOrCreateTabClientId(): string {
   if (typeof window === 'undefined') return 'ssr-client';
@@ -95,7 +101,7 @@ function generateRandomSecret(): string {
   return `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 14)}`;
 }
 
-export function KahootMultiplayerQuiz() {
+export function KahootMultiplayerQuiz({ onActiveGameChange }: KahootMultiplayerQuizProps = {}) {
   const isPrivateDevPreview =
     typeof window !== 'undefined' && window.location.hostname.startsWith('ais-dev-');
 
@@ -111,6 +117,7 @@ export function KahootMultiplayerQuiz() {
   const [isJoining, setIsJoining] = useState(false);
   const [qrDataUrl, setQrDataUrl] = useState<string>('');
   const [qrZoomOpen, setQrZoomOpen] = useState(false);
+  const [rankingOpen, setRankingOpen] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
   const [secondsLeft, setSecondsLeft] = useState(0);
   const [tiebreakerInput, setTiebreakerInput] = useState('');
@@ -163,6 +170,24 @@ export function KahootMultiplayerQuiz() {
     setIsJoining(false);
   }, []);
 
+  const isActiveMatch = Boolean(
+    roomState &&
+      (roomState.phase === 'question' ||
+        roomState.phase === 'reveal' ||
+        roomState.phase === 'tiebreaker' ||
+        roomState.phase === 'finished')
+  );
+
+  useEffect(() => {
+    onActiveGameChange?.(isActiveMatch);
+  }, [isActiveMatch, onActiveGameChange]);
+
+  useEffect(() => {
+    return () => {
+      onActiveGameChange?.(false);
+    };
+  }, [onActiveGameChange]);
+
   // Play sound + edge flash once per reveal or podium transition
   useEffect(() => {
     if (!roomState) {
@@ -172,6 +197,7 @@ export function KahootMultiplayerQuiz() {
 
     if (roomState.phase === 'lobby') {
       lastFeedbackKeyRef.current = '';
+      setRankingOpen(false);
       return;
     }
 
@@ -771,7 +797,77 @@ export function KahootMultiplayerQuiz() {
   const myCanAnswer =
     Boolean(myTeam) && (!myTeam?.isHostTeam || roomState.settings.hostParticipates);
 
-  // Reusable Live Leaderboard Component (Always sorted with highest score at the top!)
+  const isTeamParticipating = (team: RoomStatePayload['leaderboard'][number]) =>
+    team.claimed ||
+    team.connected ||
+    team.score > 0 ||
+    team.answeredCount > 0 ||
+    (team.isHostTeam && roomState.settings.hostParticipates);
+
+  const participatingTeamsRaw = roomState.leaderboard.filter(isTeamParticipating);
+  const waitingTeamsRaw = roomState.leaderboard.filter((t) => !isTeamParticipating(t));
+
+  const rankingModalEntries: RankingEntry[] = [
+    ...participatingTeamsRaw.map((team, idx) => {
+      let denseRank = 1;
+      if (idx > 0) {
+        for (let k = idx - 1; k >= 0; k -= 1) {
+          if (participatingTeamsRaw[k].score === team.score) {
+            denseRank = k + 1;
+          } else {
+            denseRank = idx + 1;
+            break;
+          }
+        }
+      }
+      return {
+        id: team.id,
+        rank: denseRank,
+        name: team.name,
+        score: team.score,
+        correctCount: team.correctCount,
+        subtitle: team.isHostTeam ? 'Equipe 6 · Mestre' : `Equipe ${team.order}`,
+        isSelf: team.claimedByMe,
+        isHostTeam: team.isHostTeam,
+        isOnline: team.connected,
+        isParticipating: true,
+        roundDelta: team.lastRoundDelta,
+      };
+    }),
+    ...waitingTeamsRaw.map((team) => ({
+      id: team.id,
+      rank: 0,
+      name: team.name,
+      score: team.score,
+      correctCount: team.correctCount,
+      subtitle: team.isHostTeam ? 'Equipe 6 · Mestre' : `Equipe ${team.order}`,
+      isSelf: team.claimedByMe,
+      isHostTeam: team.isHostTeam,
+      isOnline: team.connected,
+      isParticipating: false,
+      roundDelta: team.lastRoundDelta,
+    })),
+  ];
+
+  const podiumTeams =
+    participatingTeamsRaw.length > 0 ? participatingTeamsRaw : roomState.leaderboard;
+
+  const renderRankingButton = () => (
+    <button
+      type="button"
+      onClick={() => setRankingOpen(true)}
+      aria-label={`Abrir ranking de todos os ${participatingTeamsRaw.length} participantes`}
+      className="inline-flex min-h-[38px] items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-semibold text-slate-800 transition-colors hover:border-sky-400 hover:bg-sky-50/60 whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:hover:border-sky-500 dark:hover:bg-slate-700"
+    >
+      <Trophy className="h-4 w-4 text-amber-600 dark:text-amber-400" aria-hidden="true" />
+      <span>Ranking</span>
+      <span className="font-mono text-[11px] text-slate-500 tabular-nums dark:text-slate-400">
+        ({participatingTeamsRaw.length})
+      </span>
+    </button>
+  );
+
+  // Reusable Live Leaderboard Component (used in Final Classification)
   const renderLiveLeaderboard = (title = 'Placar em tempo real') => (
     <aside className="rounded-2xl border border-slate-200 bg-white p-6 dark:border-slate-800 dark:bg-slate-900">
       <div className="flex items-center justify-between border-b border-slate-100 pb-4 dark:border-slate-800">
@@ -841,19 +937,19 @@ export function KahootMultiplayerQuiz() {
   );
 
   return (
-    <div className="space-y-6">
+    <div className={isActiveMatch ? 'mx-auto max-w-4xl space-y-4' : 'space-y-6'}>
       {/* Persistent Room Status Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-slate-200 bg-white px-5 py-3.5 dark:border-slate-800 dark:bg-slate-900">
-        <div className="flex flex-wrap items-center gap-3 text-xs">
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white px-5 py-3 dark:border-slate-800 dark:bg-slate-900">
+        <div className="flex flex-wrap items-center gap-2.5 text-xs">
           <span className="inline-flex items-center gap-1.5 font-semibold text-slate-900 dark:text-slate-100">
             {isRealtimeHealthy ? (
               <Wifi className="h-4 w-4 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
             ) : (
               <WifiOff className="h-4 w-4 text-amber-600 dark:text-amber-400" aria-hidden="true" />
             )}
-            <span>{connectionLabel}</span>
+            <span className={isActiveMatch ? 'hidden sm:inline' : ''}>{connectionLabel}</span>
           </span>
-          <span aria-hidden="true" className="text-slate-400">
+          <span aria-hidden="true" className={isActiveMatch ? 'hidden sm:inline text-slate-400' : 'text-slate-400'}>
             ·
           </span>
           <span className="font-mono font-semibold text-slate-900 tabular-nums dark:text-slate-100">
@@ -864,14 +960,15 @@ export function KahootMultiplayerQuiz() {
           </span>
           <span className="font-medium text-sky-700 dark:text-sky-400">
             {roomState.isHost
-              ? 'Você é o Mestre da Sala (Equipe 6 · Brena e Wanderleia)'
+              ? 'Mestre (Equipe 6)'
               : myTeam
-                ? `Sua equipe: ${myTeam.name}`
-                : 'Escolha sua equipe abaixo'}
+                ? myTeam.name
+                : 'Escolha sua equipe'}
           </span>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          {isActiveMatch && renderRankingButton()}
           {roomState.isHost && roomState.phase === 'lobby' && (
             <button
               type="button"
@@ -886,24 +983,24 @@ export function KahootMultiplayerQuiz() {
             <button
               type="button"
               onClick={() => void sendAction({ type: 'host:reset_room' })}
-              className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 whitespace-nowrap shrink-0 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
+              className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 whitespace-nowrap shrink-0 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
             >
               <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>Voltar ao lobby</span>
+              <span>Lobby</span>
             </button>
           )}
           <button
             type="button"
             onClick={handleLeaveRoom}
-            className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 whitespace-nowrap shrink-0 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
+            className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 whitespace-nowrap shrink-0 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
           >
             <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>Sair da sala</span>
+            <span>Sair</span>
           </button>
         </div>
       </div>
 
-      {isPrivateDevPreview && roomState.isHost && (
+      {isPrivateDevPreview && roomState.isHost && roomState.phase === 'lobby' && (
         <div className="flex items-start gap-3 rounded-xl border border-amber-200 bg-amber-50/70 px-4 py-3 text-xs text-amber-900 dark:border-amber-700/70 dark:bg-amber-950/35 dark:text-amber-200">
           <AlertTriangle
             className="mt-0.5 h-4 w-4 shrink-0 text-amber-700 dark:text-amber-400"
@@ -1294,132 +1391,171 @@ export function KahootMultiplayerQuiz() {
         </div>
       )}
 
-      {/* PHASE 2 & 3: QUESTION & REVEAL */}
+      {/* PHASE 2 & 3: QUESTION & REVEAL (FULL FOCUS ON QUESTION + OPTIONS) */}
       {(roomState.phase === 'question' || roomState.phase === 'reveal') &&
         roomState.currentQuestion && (
-          <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:items-start">
-            {/* Left Main Question / Answer Stage (7 cols) */}
-            <div className="rounded-2xl border border-slate-200 bg-white p-6 sm:p-8 lg:col-span-7 dark:border-slate-800 dark:bg-slate-900">
-              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4 text-xs text-slate-500 dark:border-slate-800 dark:text-slate-400">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="font-mono font-semibold text-slate-900 tabular-nums dark:text-slate-100">
-                    Rodada {String(roomState.roundIndex + 1).padStart(2, '0')} de{' '}
-                    {String(roomState.totalRounds).padStart(2, '0')}
-                  </span>
-                  <span aria-hidden="true">·</span>
-                  <span>{currentAxisInfo?.title}</span>
-                  <span aria-hidden="true">·</span>
-                  <span>{roomState.currentQuestion.focusLayer}</span>
-                </div>
-
-                {roomState.phase === 'question' && (
-                  <div
-                    className={`flex items-center gap-1.5 font-mono text-sm font-bold tabular-nums ${
-                      secondsLeft <= 7
-                        ? 'text-red-600 dark:text-red-400'
-                        : 'text-sky-700 dark:text-sky-400'
-                    }`}
-                  >
-                    <Clock className="h-4 w-4" aria-hidden="true" />
-                    <span>{secondsLeft}s</span>
-                  </div>
-                )}
+          <div className="rounded-2xl border border-slate-200 bg-white p-6 sm:p-8 dark:border-slate-800 dark:bg-slate-900">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4 text-xs text-slate-500 dark:border-slate-800 dark:text-slate-400">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="font-mono font-semibold text-slate-900 tabular-nums dark:text-slate-100">
+                  Rodada {String(roomState.roundIndex + 1).padStart(2, '0')} de{' '}
+                  {String(roomState.totalRounds).padStart(2, '0')}
+                </span>
+                <span aria-hidden="true">·</span>
+                <span>{currentAxisInfo?.title}</span>
+                <span aria-hidden="true">·</span>
+                <span>{roomState.currentQuestion.focusLayer}</span>
               </div>
 
-              {/* Countdown Bar */}
               {roomState.phase === 'question' && (
-                <div className="mt-4 h-2 w-full overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
-                  <div
-                    className={`h-full transition-all duration-300 ${
-                      secondsLeft <= 7 ? 'bg-red-600' : 'bg-sky-600'
-                    }`}
-                    style={{
-                      width: `${Math.min(
-                        100,
-                        Math.round((secondsLeft / roomState.settings.roundSeconds) * 100)
-                      )}%`,
-                    }}
-                  />
+                <div
+                  className={`flex items-center gap-1.5 font-mono text-sm font-bold tabular-nums ${
+                    secondsLeft <= 7
+                      ? 'text-red-600 dark:text-red-400'
+                      : 'text-sky-700 dark:text-sky-400'
+                  }`}
+                >
+                  <Clock className="h-4 w-4" aria-hidden="true" />
+                  <span>{secondsLeft}s</span>
                 </div>
               )}
+            </div>
 
-              <h3
-                className="mt-6 text-lg font-semibold leading-snug text-slate-900 sm:text-xl dark:text-slate-50"
-                style={{ textWrap: 'balance' }}
-              >
-                &ldquo;{roomState.currentQuestion.statement}&rdquo;
-              </h3>
+            {/* Countdown Bar */}
+            {roomState.phase === 'question' && (
+              <div className="mt-4 h-2 w-full overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
+                <div
+                  className={`h-full transition-all duration-300 ${
+                    secondsLeft <= 7 ? 'bg-red-600' : 'bg-sky-600'
+                  }`}
+                  style={{
+                    width: `${Math.min(
+                      100,
+                      Math.round((secondsLeft / roomState.settings.roundSeconds) * 100)
+                    )}%`,
+                  }}
+                />
+              </div>
+            )}
 
-              {/* Late Joiner Team Picker if someone scanned QR mid-game */}
-              {!roomState.isHost && !myTeam && (
-                <div className="mt-6 rounded-xl border border-amber-200 bg-amber-50/70 p-4 dark:border-amber-700/80 dark:bg-amber-950/35">
-                  <p className="text-xs font-semibold text-slate-900 dark:text-slate-100">
-                    Escolha uma equipe disponível para responder agora:
-                  </p>
-                  <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
-                    {roomState.teamsInOrder
-                      .filter((t) => !t.isHostTeam && (!t.claimed || !t.connected))
-                      .map((t) => (
-                        <button
-                          key={t.id}
-                          type="button"
-                          onClick={() =>
-                            void sendAction({ type: 'player:select_team', teamId: t.id })
-                          }
-                          className="min-h-[38px] rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-left text-xs font-semibold text-slate-800 hover:border-sky-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:hover:border-sky-500"
-                        >
-                          {t.name}
-                        </button>
-                      ))}
-                  </div>
+            <h3
+              className="mt-6 text-xl font-semibold leading-snug text-slate-900 sm:text-2xl lg:text-[1.75rem] dark:text-slate-50"
+              style={{ textWrap: 'balance' }}
+            >
+              &ldquo;{roomState.currentQuestion.statement}&rdquo;
+            </h3>
+
+            {/* Late Joiner Team Picker if someone scanned QR mid-game */}
+            {!roomState.isHost && !myTeam && (
+              <div className="mt-6 rounded-xl border border-amber-200 bg-amber-50/70 p-4 dark:border-amber-700/80 dark:bg-amber-950/35">
+                <p className="text-xs font-semibold text-slate-900 dark:text-slate-100">
+                  Escolha uma equipe disponível para responder agora:
+                </p>
+                <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
+                  {roomState.teamsInOrder
+                    .filter((t) => !t.isHostTeam && (!t.claimed || !t.connected))
+                    .map((t) => (
+                      <button
+                        key={t.id}
+                        type="button"
+                        onClick={() =>
+                          void sendAction({ type: 'player:select_team', teamId: t.id })
+                        }
+                        className="min-h-[38px] rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-left text-xs font-semibold text-slate-800 hover:border-sky-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:hover:border-sky-500"
+                      >
+                        {t.name}
+                      </button>
+                    ))}
                 </div>
-              )}
+              </div>
+            )}
 
-              {/* Answer Buttons for Eligible Players */}
-              {myCanAnswer && (
-                <div className="mt-6">
-                  {roomState.phase === 'question' ? (
-                    myTeam?.hasAnsweredCurrent ? (
-                      <div className="rounded-xl border border-sky-200 bg-sky-50/70 p-5 text-center dark:border-sky-700 dark:bg-sky-950/40">
-                        <CheckCircle2
-                          className="mx-auto h-7 w-7 text-sky-700 dark:text-sky-400"
-                          aria-hidden="true"
-                        />
-                        <p className="mt-2 text-sm font-semibold text-slate-900 dark:text-slate-100">
-                          Resposta registrada:{' '}
-                          {myTeam.currentChoice ? 'Verdadeiro' : 'Falso'}
-                        </p>
-                        <p className="mt-1 text-xs text-slate-600 dark:text-slate-300">
-                          Aguardando as demais equipes ou o Mestre da Sala revelar o gabarito...
-                        </p>
-                      </div>
-                    ) : (
+            {/* Answer Options: Interactive for participating players, Visual Stage Cards for Host moderator */}
+            {myCanAnswer ? (
+              <div className="mt-7">
+                {roomState.phase === 'question' ? (
+                  myTeam?.hasAnsweredCurrent ? (
+                    <div className="space-y-4">
                       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                        <button
-                          type="button"
-                          onClick={() =>
-                            void sendAction({ type: 'player:submit_answer', choice: true })
-                          }
-                          className="flex min-h-[76px] items-center justify-center gap-3 rounded-xl border border-emerald-300 bg-emerald-50/70 p-4 text-base font-bold text-emerald-900 transition-colors hover:bg-emerald-600 hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-600 dark:border-emerald-700 dark:bg-emerald-950/45 dark:text-emerald-200 dark:hover:bg-emerald-600 dark:hover:text-white"
-                        >
-                          <CheckCircle2 className="h-6 w-6 shrink-0" aria-hidden="true" />
-                          <span>Verdadeiro</span>
-                        </button>
-
-                        <button
-                          type="button"
-                          onClick={() =>
-                            void sendAction({ type: 'player:submit_answer', choice: false })
-                          }
-                          className="flex min-h-[76px] items-center justify-center gap-3 rounded-xl border border-red-300 bg-red-50/70 p-4 text-base font-bold text-red-900 transition-colors hover:bg-red-600 hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-600 dark:border-red-700 dark:bg-red-950/45 dark:text-red-200 dark:hover:bg-red-600 dark:hover:text-white"
-                        >
-                          <XCircle className="h-6 w-6 shrink-0" aria-hidden="true" />
-                          <span>Falso</span>
-                        </button>
+                        {[true, false].map((optVal) => {
+                          const selectedThis = myTeam.currentChoice === optVal;
+                          return (
+                            <div
+                              key={String(optVal)}
+                              className={`flex min-h-[76px] items-center justify-center gap-3 rounded-xl border p-4 text-base font-bold transition-colors ${
+                                selectedThis
+                                  ? 'border-sky-500 bg-sky-50/80 text-sky-900 dark:border-sky-500 dark:bg-sky-950/50 dark:text-sky-100'
+                                  : 'border-slate-200 bg-slate-50/50 text-slate-400 opacity-60 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-500'
+                              }`}
+                            >
+                              {optVal ? (
+                                <CheckCircle2 className="h-5 w-5 shrink-0" aria-hidden="true" />
+                              ) : (
+                                <XCircle className="h-5 w-5 shrink-0" aria-hidden="true" />
+                              )}
+                              <span>{optVal ? 'Verdadeiro' : 'Falso'}</span>
+                            </div>
+                          );
+                        })}
                       </div>
-                    )
+                      <p className="text-center text-xs text-slate-600 dark:text-slate-300">
+                        Resposta salva! Aguardando as demais equipes ou o Mestre da Sala revelar o gabarito...
+                      </p>
+                    </div>
                   ) : (
-                    /* Player's Round Result Feedback */
+                    <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          void sendAction({ type: 'player:submit_answer', choice: true })
+                        }
+                        className="flex min-h-[92px] items-center justify-center gap-3 rounded-xl border border-emerald-300 bg-emerald-50/70 p-5 text-lg font-bold text-emerald-900 transition-colors hover:bg-emerald-600 hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-600 dark:border-emerald-700 dark:bg-emerald-950/45 dark:text-emerald-200 dark:hover:bg-emerald-600 dark:hover:text-white"
+                      >
+                        <CheckCircle2 className="h-6 w-6 shrink-0" aria-hidden="true" />
+                        <span>Verdadeiro</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() =>
+                          void sendAction({ type: 'player:submit_answer', choice: false })
+                        }
+                        className="flex min-h-[92px] items-center justify-center gap-3 rounded-xl border border-red-300 bg-red-50/70 p-5 text-lg font-bold text-red-900 transition-colors hover:bg-red-600 hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-600 dark:border-red-700 dark:bg-red-950/45 dark:text-red-200 dark:hover:bg-red-600 dark:hover:text-white"
+                      >
+                        <XCircle className="h-6 w-6 shrink-0" aria-hidden="true" />
+                        <span>Falso</span>
+                      </button>
+                    </div>
+                  )
+                ) : (
+                  /* Player's Round Result Feedback */
+                  <div className="space-y-4">
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                      {[true, false].map((optVal) => {
+                        const isRightOpt = roomState.currentQuestion?.isTrue === optVal;
+                        const isChosen = myTeam?.currentChoice === optVal;
+                        return (
+                          <div
+                            key={String(optVal)}
+                            className={`flex min-h-[64px] items-center justify-center gap-2.5 rounded-xl border p-4 text-base font-bold ${
+                              isRightOpt
+                                ? 'border-emerald-500 bg-emerald-50/70 text-emerald-900 dark:border-emerald-500 dark:bg-emerald-950/45 dark:text-emerald-200'
+                                : isChosen
+                                  ? 'border-red-400 bg-red-50/60 text-red-900 dark:border-red-600 dark:bg-red-950/40 dark:text-red-200'
+                                  : 'border-slate-200 bg-slate-50/50 text-slate-400 opacity-65 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-500'
+                            }`}
+                          >
+                            {optVal ? (
+                              <CheckCircle2 className="h-5 w-5 shrink-0" aria-hidden="true" />
+                            ) : (
+                              <XCircle className="h-5 w-5 shrink-0" aria-hidden="true" />
+                            )}
+                            <span>{optVal ? 'Verdadeiro' : 'Falso'}</span>
+                          </div>
+                        );
+                      })}
+                    </div>
+
                     <div
                       className={`rounded-xl border p-4 ${
                         myTeam?.lastRoundCorrect === true
@@ -1440,208 +1576,243 @@ export function KahootMultiplayerQuiz() {
                         Posição atual: {myTeam?.rank}º lugar · {myTeam?.score} pts
                       </p>
                     </div>
-                  )}
-                </div>
-              )}
-
-              {/* Reveal Answer Explanation + Quem acertou */}
-              {roomState.phase === 'reveal' && roomState.currentQuestion.isTrue !== undefined && (
-                <div
-                  className="mt-6 rounded-xl border border-slate-200 bg-slate-50 p-5 dark:border-slate-800 dark:bg-slate-800/60"
-                  role="status"
-                  aria-live="polite"
-                >
-                  <div className="flex items-center gap-2">
-                    {roomState.currentQuestion.isTrue ? (
-                      <CheckCircle2
-                        className="h-5 w-5 text-emerald-700 dark:text-emerald-400"
-                        aria-hidden="true"
-                      />
-                    ) : (
-                      <XCircle
-                        className="h-5 w-5 text-red-700 dark:text-red-400"
-                        aria-hidden="true"
-                      />
-                    )}
-                    <span className="text-sm font-semibold text-slate-900 dark:text-slate-100">
-                      Gabarito: {roomState.currentQuestion.isTrue ? 'Verdadeiro' : 'Falso'}
-                    </span>
                   </div>
-                  <p className="mt-2 text-sm leading-relaxed text-slate-700 dark:text-slate-200">
-                    {roomState.currentQuestion.explanation}
-                  </p>
-                  <p className="mt-2 text-xs font-medium text-slate-500 dark:text-slate-400">
-                    Fonte: {roomState.currentQuestion.sourceLabel}
-                  </p>
-
-                  {/* Round Winners Breakdown */}
-                  {(() => {
-                    const participants = roomState.teamsInOrder.filter(
-                      (t) =>
-                        (t.claimed || t.hasAnsweredCurrent) &&
-                        (roomState.settings.hostParticipates || !t.isHostTeam)
-                    );
-                    const winners = participants.filter((t) => t.lastRoundCorrect === true);
-                    const missed = participants.filter((t) => t.lastRoundCorrect === false);
-                    const noReply = participants.filter((t) => t.lastRoundCorrect === null);
-
-                    return (
-                      <div className="mt-4 border-t border-slate-200/80 pt-4 dark:border-slate-700/80">
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                          <h4 className="text-xs font-semibold text-slate-900 dark:text-slate-100">
-                            Quem acertou nesta rodada
-                          </h4>
-                          <span className="font-mono text-xs text-slate-600 tabular-nums dark:text-slate-300">
-                            {winners.length} {winners.length === 1 ? 'acerto' : 'acertos'}
-                            {participants.length > 0 ? ` de ${participants.length}` : ''}
-                          </span>
-                        </div>
-
-                        {participants.length === 0 ? (
-                          <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">
-                            Nenhuma equipe participante respondeu nesta rodada.
-                          </p>
-                        ) : (
-                          <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
-                            {winners.map((t) => (
-                              <div
-                                key={t.id}
-                                className="flex items-center justify-between gap-2 rounded-lg border border-emerald-200 bg-emerald-50/70 px-3 py-2 text-xs dark:border-emerald-700 dark:bg-emerald-950/45"
-                              >
-                                <div className="flex items-center gap-2 min-w-0">
-                                  <CheckCircle2
-                                    className="h-4 w-4 shrink-0 text-emerald-700 dark:text-emerald-400"
-                                    aria-hidden="true"
-                                  />
-                                  <div className="min-w-0">
-                                    <p className="truncate font-semibold text-slate-900 dark:text-slate-100">
-                                      {t.name}
-                                    </p>
-                                    <p className="text-[11px] text-emerald-800 dark:text-emerald-300">
-                                      Marcou {t.currentChoice ? 'Verdadeiro' : 'Falso'}
-                                    </p>
-                                  </div>
-                                </div>
-                                <span className="font-mono font-bold text-emerald-700 tabular-nums shrink-0 dark:text-emerald-300">
-                                  +{t.lastRoundDelta} pts
-                                </span>
-                              </div>
-                            ))}
-
-                            {missed.map((t) => (
-                              <div
-                                key={t.id}
-                                className="flex items-center justify-between gap-2 rounded-lg border border-red-200 bg-red-50/50 px-3 py-2 text-xs dark:border-red-800 dark:bg-red-950/40"
-                              >
-                                <div className="flex items-center gap-2 min-w-0">
-                                  <XCircle
-                                    className="h-4 w-4 shrink-0 text-red-600 dark:text-red-400"
-                                    aria-hidden="true"
-                                  />
-                                  <div className="min-w-0">
-                                    <p className="truncate font-semibold text-slate-900 dark:text-slate-100">
-                                      {t.name}
-                                    </p>
-                                    <p className="text-[11px] text-red-700 dark:text-red-300">
-                                      Marcou {t.currentChoice ? 'Verdadeiro' : 'Falso'}
-                                    </p>
-                                  </div>
-                                </div>
-                                <span className="font-mono font-semibold text-red-700 tabular-nums shrink-0 dark:text-red-300">
-                                  0 pts
-                                </span>
-                              </div>
-                            ))}
-
-                            {noReply.map((t) => (
-                              <div
-                                key={t.id}
-                                className="flex items-center justify-between gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs dark:border-slate-700 dark:bg-slate-900"
-                              >
-                                <div className="flex items-center gap-2 min-w-0">
-                                  <Clock
-                                    className="h-4 w-4 shrink-0 text-slate-400"
-                                    aria-hidden="true"
-                                  />
-                                  <div className="min-w-0">
-                                    <p className="truncate font-semibold text-slate-700 dark:text-slate-200">
-                                      {t.name}
-                                    </p>
-                                    <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                                      Sem resposta
-                                    </p>
-                                  </div>
-                                </div>
-                                <span className="font-mono text-slate-500 tabular-nums shrink-0 dark:text-slate-400">
-                                  0 pts
-                                </span>
-                              </div>
-                            ))}
-                          </div>
-                        )}
-                      </div>
-                    );
-                  })()}
-                </div>
-              )}
-
-              {/* Host Round Control Footer */}
-              <div className="mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-5 dark:border-slate-800">
-                <span className="font-mono text-xs text-slate-600 tabular-nums dark:text-slate-400">
-                  {roomState.answeredEligibleCount}/{roomState.eligibleTeamCount} equipes conectadas
-                  responderam
-                </span>
-
-                {roomState.isHost ? (
-                  roomState.phase === 'question' ? (
-                    <button
-                      type="button"
-                      onClick={() => void sendAction({ type: 'host:reveal_round' })}
-                      className="inline-flex min-h-[42px] items-center gap-2 rounded-lg bg-slate-900 px-5 py-2 text-xs font-semibold text-white hover:bg-slate-800 whitespace-nowrap shrink-0 dark:bg-sky-600 dark:hover:bg-sky-700"
-                    >
-                      <span>Revelar gabarito agora</span>
-                    </button>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={() => void sendAction({ type: 'host:next_round' })}
-                      className="inline-flex min-h-[42px] items-center gap-2 rounded-lg bg-sky-600 px-5 py-2 text-xs font-semibold text-white hover:bg-sky-700 whitespace-nowrap shrink-0"
-                    >
-                      <span>
-                        {roomState.roundIndex + 1 === roomState.totalRounds
-                          ? 'Ver pódio final'
-                          : 'Próxima afirmação'}
-                      </span>
-                      <ArrowRight className="h-4 w-4" aria-hidden="true" />
-                    </button>
-                  )
-                ) : (
-                  <span className="text-xs text-slate-500 dark:text-slate-400">
-                    {roomState.phase === 'reveal'
-                      ? 'Aguardando Equipe 6 avançar para a próxima rodada...'
-                      : 'Responda antes do tempo acabar'}
-                  </span>
                 )}
               </div>
-            </div>
+            ) : (
+              /* Host Projector / Moderator View: Show Answer Options clearly */
+              roomState.isHost && (
+                <div className="mt-7 space-y-3">
+                  <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+                    {[true, false].map((optVal) => {
+                      const isRevealed = roomState.phase === 'reveal';
+                      const isRightOpt = roomState.currentQuestion?.isTrue === optVal;
 
-            {/* Right: Real-Time Sorted Leaderboard (5 cols) */}
-            <div className="lg:col-span-5">
-              {renderLiveLeaderboard('Placar ao vivo (maior pontuação no topo)')}
+                      let cardStyle = optVal
+                        ? 'border-emerald-200 bg-emerald-50/50 text-emerald-900 dark:border-emerald-800/80 dark:bg-emerald-950/30 dark:text-emerald-200'
+                        : 'border-red-200 bg-red-50/50 text-red-900 dark:border-red-800/80 dark:bg-red-950/30 dark:text-red-200';
+
+                      if (isRevealed) {
+                        cardStyle = isRightOpt
+                          ? 'border-emerald-500 bg-emerald-50/80 text-emerald-900 dark:border-emerald-500 dark:bg-emerald-950/50 dark:text-emerald-100'
+                          : 'border-slate-200 bg-slate-50/40 text-slate-400 opacity-60 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-500';
+                      }
+
+                      return (
+                        <div
+                          key={String(optVal)}
+                          className={`flex min-h-[84px] items-center justify-center gap-3 rounded-xl border p-5 text-lg font-bold transition-colors ${cardStyle}`}
+                        >
+                          {optVal ? (
+                            <CheckCircle2 className="h-6 w-6 shrink-0" aria-hidden="true" />
+                          ) : (
+                            <XCircle className="h-6 w-6 shrink-0" aria-hidden="true" />
+                          )}
+                          <span>{optVal ? 'Verdadeiro' : 'Falso'}</span>
+                        </div>
+                      );
+                    })}
+                  </div>
+                  {roomState.phase === 'question' && (
+                    <p className="text-center text-xs text-slate-500 dark:text-slate-400">
+                      As equipes respondem pelo celular · acompanhe o ranking completo no ícone acima.
+                    </p>
+                  )}
+                </div>
+              )
+            )}
+
+            {/* Reveal Answer Explanation + Quem acertou */}
+            {roomState.phase === 'reveal' && roomState.currentQuestion.isTrue !== undefined && (
+              <div
+                className="mt-6 rounded-xl border border-slate-200 bg-slate-50 p-5 dark:border-slate-800 dark:bg-slate-800/60"
+                role="status"
+                aria-live="polite"
+              >
+                <div className="flex items-center gap-2">
+                  {roomState.currentQuestion.isTrue ? (
+                    <CheckCircle2
+                      className="h-5 w-5 text-emerald-700 dark:text-emerald-400"
+                      aria-hidden="true"
+                    />
+                  ) : (
+                    <XCircle
+                      className="h-5 w-5 text-red-700 dark:text-red-400"
+                      aria-hidden="true"
+                    />
+                  )}
+                  <span className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+                    Gabarito: {roomState.currentQuestion.isTrue ? 'Verdadeiro' : 'Falso'}
+                  </span>
+                </div>
+                <p className="mt-2 text-sm leading-relaxed text-slate-700 dark:text-slate-200">
+                  {roomState.currentQuestion.explanation}
+                </p>
+                <p className="mt-2 text-xs font-medium text-slate-500 dark:text-slate-400">
+                  Fonte: {roomState.currentQuestion.sourceLabel}
+                </p>
+
+                {/* Round Winners Breakdown */}
+                {(() => {
+                  const participants = roomState.teamsInOrder.filter(
+                    (t) =>
+                      (t.claimed || t.hasAnsweredCurrent) &&
+                      (roomState.settings.hostParticipates || !t.isHostTeam)
+                  );
+                  const winners = participants.filter((t) => t.lastRoundCorrect === true);
+                  const missed = participants.filter((t) => t.lastRoundCorrect === false);
+                  const noReply = participants.filter((t) => t.lastRoundCorrect === null);
+
+                  return (
+                    <div className="mt-4 border-t border-slate-200/80 pt-4 dark:border-slate-700/80">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <h4 className="text-xs font-semibold text-slate-900 dark:text-slate-100">
+                          Quem acertou nesta rodada
+                        </h4>
+                        <span className="font-mono text-xs text-slate-600 tabular-nums dark:text-slate-300">
+                          {winners.length} {winners.length === 1 ? 'acerto' : 'acertos'}
+                          {participants.length > 0 ? ` de ${participants.length}` : ''}
+                        </span>
+                      </div>
+
+                      {participants.length === 0 ? (
+                        <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">
+                          Nenhuma equipe participante respondeu nesta rodada.
+                        </p>
+                      ) : (
+                        <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
+                          {winners.map((t) => (
+                            <div
+                              key={t.id}
+                              className="flex items-center justify-between gap-2 rounded-lg border border-emerald-200 bg-emerald-50/70 px-3 py-2 text-xs dark:border-emerald-700 dark:bg-emerald-950/45"
+                            >
+                              <div className="flex items-center gap-2 min-w-0">
+                                <CheckCircle2
+                                  className="h-4 w-4 shrink-0 text-emerald-700 dark:text-emerald-400"
+                                  aria-hidden="true"
+                                />
+                                <div className="min-w-0">
+                                  <p className="truncate font-semibold text-slate-900 dark:text-slate-100">
+                                    {t.name}
+                                  </p>
+                                  <p className="text-[11px] text-emerald-800 dark:text-emerald-300">
+                                    Marcou {t.currentChoice ? 'Verdadeiro' : 'Falso'}
+                                  </p>
+                                </div>
+                              </div>
+                              <span className="font-mono font-bold text-emerald-700 tabular-nums shrink-0 dark:text-emerald-300">
+                                +{t.lastRoundDelta} pts
+                              </span>
+                            </div>
+                          ))}
+
+                          {missed.map((t) => (
+                            <div
+                              key={t.id}
+                              className="flex items-center justify-between gap-2 rounded-lg border border-red-200 bg-red-50/50 px-3 py-2 text-xs dark:border-red-800 dark:bg-red-950/40"
+                            >
+                              <div className="flex items-center gap-2 min-w-0">
+                                <XCircle
+                                  className="h-4 w-4 shrink-0 text-red-600 dark:text-red-400"
+                                  aria-hidden="true"
+                                />
+                                <div className="min-w-0">
+                                  <p className="truncate font-semibold text-slate-900 dark:text-slate-100">
+                                    {t.name}
+                                  </p>
+                                  <p className="text-[11px] text-red-700 dark:text-red-300">
+                                    Marcou {t.currentChoice ? 'Verdadeiro' : 'Falso'}
+                                  </p>
+                                </div>
+                              </div>
+                              <span className="font-mono font-semibold text-red-700 tabular-nums shrink-0 dark:text-red-300">
+                                0 pts
+                              </span>
+                            </div>
+                          ))}
+
+                          {noReply.map((t) => (
+                            <div
+                              key={t.id}
+                              className="flex items-center justify-between gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs dark:border-slate-700 dark:bg-slate-900"
+                            >
+                              <div className="flex items-center gap-2 min-w-0">
+                                <Clock
+                                  className="h-4 w-4 shrink-0 text-slate-400"
+                                  aria-hidden="true"
+                                />
+                                <div className="min-w-0">
+                                  <p className="truncate font-semibold text-slate-700 dark:text-slate-200">
+                                    {t.name}
+                                  </p>
+                                  <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                                    Sem resposta
+                                  </p>
+                                </div>
+                              </div>
+                              <span className="font-mono text-slate-500 tabular-nums shrink-0 dark:text-slate-400">
+                                0 pts
+                              </span>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })()}
+              </div>
+            )}
+
+            {/* Host Round Control Footer */}
+            <div className="mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-5 dark:border-slate-800">
+              <span className="font-mono text-xs text-slate-600 tabular-nums dark:text-slate-400">
+                {roomState.answeredEligibleCount}/{roomState.eligibleTeamCount} equipes conectadas
+                responderam
+              </span>
+
+              {roomState.isHost ? (
+                roomState.phase === 'question' ? (
+                  <button
+                    type="button"
+                    onClick={() => void sendAction({ type: 'host:reveal_round' })}
+                    className="inline-flex min-h-[42px] items-center gap-2 rounded-lg bg-slate-900 px-5 py-2 text-xs font-semibold text-white hover:bg-slate-800 whitespace-nowrap shrink-0 dark:bg-sky-600 dark:hover:bg-sky-700"
+                  >
+                    <span>Revelar gabarito agora</span>
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => void sendAction({ type: 'host:next_round' })}
+                    className="inline-flex min-h-[42px] items-center gap-2 rounded-lg bg-sky-600 px-5 py-2 text-xs font-semibold text-white hover:bg-sky-700 whitespace-nowrap shrink-0"
+                  >
+                    <span>
+                      {roomState.roundIndex + 1 === roomState.totalRounds
+                        ? 'Ver pódio final'
+                        : 'Próxima afirmação'}
+                    </span>
+                    <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                  </button>
+                )
+              ) : (
+                <span className="text-xs text-slate-500 dark:text-slate-400">
+                  {roomState.phase === 'reveal'
+                    ? 'Aguardando Equipe 6 avançar para a próxima rodada...'
+                    : 'Responda antes do tempo acabar'}
+                </span>
+              )}
             </div>
           </div>
         )}
 
       {/* PHASE 4: TIEBREAKER */}
       {roomState.phase === 'tiebreaker' && roomState.tiebreaker && (
-        <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:items-start">
-          <div className="rounded-2xl border border-slate-200 bg-white p-6 sm:p-8 lg:col-span-7 dark:border-slate-800 dark:bg-slate-900">
-            <div className="flex items-center gap-2 border-b border-slate-100 pb-4 text-xs dark:border-slate-800">
-              <Scale className="h-4 w-4 text-amber-600 dark:text-amber-400" aria-hidden="true" />
-              <span className="font-semibold text-amber-800 dark:text-amber-300">
-                Pergunta de Desempate · Aproximação Numérica
-              </span>
-            </div>
+        <div className="rounded-2xl border border-slate-200 bg-white p-6 sm:p-8 dark:border-slate-800 dark:bg-slate-900">
+          <div className="flex items-center gap-2 border-b border-slate-100 pb-4 text-xs dark:border-slate-800">
+            <Scale className="h-4 w-4 text-amber-600 dark:text-amber-400" aria-hidden="true" />
+            <span className="font-semibold text-amber-800 dark:text-amber-300">
+              Pergunta de Desempate · Aproximação Numérica
+            </span>
+          </div>
 
             <h3
               className="mt-5 text-lg font-semibold leading-snug text-slate-900 sm:text-xl dark:text-slate-50"
@@ -1804,9 +1975,6 @@ export function KahootMultiplayerQuiz() {
               </div>
             )}
           </div>
-
-          <div className="lg:col-span-5">{renderLiveLeaderboard('Placar atualizado')}</div>
-        </div>
       )}
 
       {/* PHASE 5: FINAL PODIUM */}
@@ -1854,8 +2022,8 @@ export function KahootMultiplayerQuiz() {
                 Resultado Final · Sala {roomState.roomCode}
               </p>
               <h3 className="mt-1.5 text-2xl font-semibold text-slate-900 sm:text-3xl dark:text-slate-50">
-                {roomState.leaderboard[0]
-                  ? `${roomState.leaderboard[0].name} lidera com ${roomState.leaderboard[0].score} pontos`
+                {podiumTeams[0]
+                  ? `${podiumTeams[0].name} lidera com ${podiumTeams[0].score} pontos`
                   : 'Partida encerrada'}
               </h3>
             </div>
@@ -1874,7 +2042,7 @@ export function KahootMultiplayerQuiz() {
 
           <div className="mt-6">
             <TopThreePodium
-              entries={roomState.leaderboard.slice(0, 3).map((team) => ({
+              entries={podiumTeams.slice(0, 3).map((team) => ({
                 id: team.id,
                 rank: team.rank,
                 name: team.name,
@@ -1891,6 +2059,16 @@ export function KahootMultiplayerQuiz() {
           </div>
         </div>
       )}
+
+      {/* Live Ranking Modal of All Participants */}
+      <LiveRankingModal
+        isOpen={rankingOpen}
+        onClose={() => setRankingOpen(false)}
+        title={`Ranking · Sala ${roomState.roomCode}`}
+        subtitle="Classificação em tempo real dos participantes (maior pontuação no topo)"
+        entries={rankingModalEntries}
+        showRoundDelta={roomState.phase === 'reveal'}
+      />
 
       {/* Full-Screen QR Zoom Modal */}
       {qrZoomOpen && (

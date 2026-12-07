@@ -30,11 +30,18 @@ export default function App() {
   const [theme, setTheme] = useState<'light' | 'dark'>(() => getInitialTheme());
   const [soundEnabled, setSoundEnabled] = useState<boolean>(() => isSoundEnabled());
   const [flashKind, setFlashKind] = useState<EdgeFlashKind | null>(null);
+  const [isQuizFocused, setIsQuizFocused] = useState(false);
   const flashTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
     applyTheme(theme);
   }, [theme]);
+
+  useEffect(() => {
+    if (isQuizFocused) {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+  }, [isQuizFocused]);
 
   useEffect(() => {
     return subscribeEdgeFlash((kind) => {
@@ -67,6 +74,9 @@ export default function App() {
     setQuizMode(mode);
     setSelectedAxis(axis);
     setResetToken((prev) => prev + 1);
+    if (mode === 'individual') {
+      setIsQuizFocused(true);
+    }
     const el = document.getElementById('quiz');
     if (el) {
       el.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -98,36 +108,38 @@ export default function App() {
             Cadeia Logística
           </a>
 
-          {/* Zone 2: 4 single-line nav links */}
-          <nav
-            aria-label="Navegação principal"
-            className="hidden md:flex items-center gap-6 text-sm font-medium text-slate-600 dark:text-slate-300"
-          >
-            <a
-              href="#visao-geral"
-              className="transition-colors hover:text-slate-900 hover:underline underline-offset-4 whitespace-nowrap shrink-0 dark:hover:text-white"
+          {/* Zone 2: 4 single-line nav links (hidden during focused quiz) */}
+          {!isQuizFocused && (
+            <nav
+              aria-label="Navegação principal"
+              className="hidden md:flex items-center gap-6 text-sm font-medium text-slate-600 dark:text-slate-300"
             >
-              Visão Geral
-            </a>
-            <a
-              href="#simulador"
-              className="transition-colors hover:text-slate-900 hover:underline underline-offset-4 whitespace-nowrap shrink-0 dark:hover:text-white"
-            >
-              Simulador 1PL–5PL
-            </a>
-            <a
-              href="#quiz"
-              className="transition-colors hover:text-slate-900 hover:underline underline-offset-4 whitespace-nowrap shrink-0 dark:hover:text-white"
-            >
-              Quiz
-            </a>
-            <a
-              href="#dados"
-              className="transition-colors hover:text-slate-900 hover:underline underline-offset-4 whitespace-nowrap shrink-0 dark:hover:text-white"
-            >
-              Dados & Fontes
-            </a>
-          </nav>
+              <a
+                href="#visao-geral"
+                className="transition-colors hover:text-slate-900 hover:underline underline-offset-4 whitespace-nowrap shrink-0 dark:hover:text-white"
+              >
+                Visão Geral
+              </a>
+              <a
+                href="#simulador"
+                className="transition-colors hover:text-slate-900 hover:underline underline-offset-4 whitespace-nowrap shrink-0 dark:hover:text-white"
+              >
+                Simulador 1PL–5PL
+              </a>
+              <a
+                href="#quiz"
+                className="transition-colors hover:text-slate-900 hover:underline underline-offset-4 whitespace-nowrap shrink-0 dark:hover:text-white"
+              >
+                Quiz
+              </a>
+              <a
+                href="#dados"
+                className="transition-colors hover:text-slate-900 hover:underline underline-offset-4 whitespace-nowrap shrink-0 dark:hover:text-white"
+              >
+                Dados & Fontes
+              </a>
+            </nav>
+          )}
 
           {/* Zone 3: Theme, Sound & 1 primary CTA */}
           <div className="flex items-center gap-2 shrink-0">
@@ -161,19 +173,30 @@ export default function App() {
               )}
             </button>
 
-            <button
-              type="button"
-              onClick={() => scrollToQuiz('live_kahoot', 'all')}
-              className="inline-flex min-h-[40px] items-center justify-center rounded-lg bg-sky-600 px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-sky-700 whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-600"
-            >
-              Iniciar Quiz
-            </button>
+            {isQuizFocused ? (
+              <button
+                type="button"
+                onClick={() => setIsQuizFocused(false)}
+                className="inline-flex min-h-[40px] items-center justify-center rounded-lg border border-slate-200 bg-white px-4 py-2 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-50 whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
+              >
+                Ver página completa
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => scrollToQuiz('live_kahoot', 'all')}
+                className="inline-flex min-h-[40px] items-center justify-center rounded-lg bg-sky-600 px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-sky-700 whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-600"
+              >
+                Iniciar Quiz
+              </button>
+            )}
           </div>
         </div>
       </header>
 
       <main>
         {/* Hero Split + 4-Column Verified KPI Strip */}
+        {!isQuizFocused && (
         <section
           id="visao-geral"
           className="border-b border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900"
@@ -275,14 +298,19 @@ export default function App() {
             </div>
           </div>
         </section>
+        )}
 
         {/* Interactive Two-Zone 1PL-5PL Simulator */}
-        <SupplyChainSimulator onStartTrackQuiz={(axis) => scrollToQuiz('individual', axis)} />
+        {!isQuizFocused && (
+          <>
+            <SupplyChainSimulator onStartTrackQuiz={(axis) => scrollToQuiz('individual', axis)} />
 
-        {/* Divider */}
-        <div className="mx-auto max-w-[1200px] px-4 sm:px-6 lg:px-8">
-          <div className="h-px bg-slate-200 dark:bg-slate-800" />
-        </div>
+            {/* Divider */}
+            <div className="mx-auto max-w-[1200px] px-4 sm:px-6 lg:px-8">
+              <div className="h-px bg-slate-200 dark:bg-slate-800" />
+            </div>
+          </>
+        )}
 
         {/* Interactive Quiz Workspace */}
         <QuizEngine
@@ -293,25 +321,33 @@ export default function App() {
           resetToken={resetToken}
           soundEnabled={soundEnabled}
           onToggleSound={toggleSound}
+          isQuizFocused={isQuizFocused}
+          onQuizFocusChange={setIsQuizFocused}
         />
 
-        {/* Divider */}
-        <div className="mx-auto max-w-[1200px] px-4 sm:px-6 lg:px-8">
-          <div className="h-px bg-slate-200 dark:bg-slate-800" />
-        </div>
+        {!isQuizFocused && (
+          <>
+            {/* Divider */}
+            <div className="mx-auto max-w-[1200px] px-4 sm:px-6 lg:px-8">
+              <div className="h-px bg-slate-200 dark:bg-slate-800" />
+            </div>
 
-        {/* Real-world Data & Legal Milestones Ledger */}
-        <DataAndSourcesLedger />
+            {/* Real-world Data & Legal Milestones Ledger */}
+            <DataAndSourcesLedger />
+          </>
+        )}
       </main>
 
-      <footer className="border-t border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
-        <div className="mx-auto flex max-w-[1200px] flex-col gap-2 px-4 py-6 text-xs text-slate-500 sm:flex-row sm:items-center sm:justify-between sm:px-6 lg:px-8 dark:text-slate-400">
-          <span>
-            Cadeia Logística · Material de estudo sobre Terceirização e Quarteirização na Logística
-          </span>
-          <span>Fontes: ILOS, ABOL, CNI, DIEESE, Lei nº 13.429/2017 e STF (Tema 725)</span>
-        </div>
-      </footer>
+      {!isQuizFocused && (
+        <footer className="border-t border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
+          <div className="mx-auto flex max-w-[1200px] flex-col gap-2 px-4 py-6 text-xs text-slate-500 sm:flex-row sm:items-center sm:justify-between sm:px-6 lg:px-8 dark:text-slate-400">
+            <span>
+              Cadeia Logística · Material de estudo sobre Terceirização e Quarteirização na Logística
+            </span>
+            <span>Fontes: ILOS, ABOL, CNI, DIEESE, Lei nº 13.429/2017 e STF (Tema 725)</span>
+          </div>
+        </footer>
+      )}
     </div>
   );
 }

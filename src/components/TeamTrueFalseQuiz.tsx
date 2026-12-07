@@ -11,6 +11,7 @@ import {
   RotateCcw,
   Scale,
   Settings2,
+  Trophy,
   Users,
   XCircle,
 } from 'lucide-react';
@@ -21,6 +22,7 @@ import {
   type TrueFalseQuestion,
 } from '../data/logisticsData';
 import { playFeedbackSound, triggerAnswerFeedback } from '../utils/feedbackEffects';
+import { LiveRankingModal, type RankingEntry } from './LiveRankingModal';
 import { getDefaultQuizUrl, QrCodeSetupCard } from './QrCodeAccess';
 import { TopThreePodium } from './TopThreePodium';
 
@@ -51,17 +53,20 @@ type RoundAnswers = Record<string, Record<string, boolean>>;
 interface TeamTrueFalseQuizProps {
   qrUrl?: string;
   onOpenQrModal?: () => void;
+  onActiveGameChange?: (isActive: boolean) => void;
 }
 
 export function TeamTrueFalseQuiz({
   qrUrl = getDefaultQuizUrl(),
   onOpenQrModal = () => {},
+  onActiveGameChange,
 }: TeamTrueFalseQuizProps) {
   const [teams, setTeams] = useState<TeamConfig[]>(INITIAL_TEAMS);
   const [playStyle, setPlayStyle] = useState<TeamPlayStyle>('simultaneous');
   const [questionCount, setQuestionCount] = useState<8 | 16>(16);
   const [hideVotesUntilReveal, setHideVotesUntilReveal] = useState(true);
   const [phase, setPhase] = useState<'setup' | 'playing' | 'tiebreaker' | 'finished'>('setup');
+  const [rankingOpen, setRankingOpen] = useState(false);
 
   const [currentRoundIdx, setCurrentRoundIdx] = useState(0);
   const [answersByRound, setAnswersByRound] = useState<RoundAnswers>({});
@@ -77,6 +82,20 @@ export function TeamTrueFalseQuiz({
   const [tiebreakerWinners, setTiebreakerWinners] = useState<string[]>([]);
 
   const playedFinishSoundRef = useRef(false);
+
+  useEffect(() => {
+    const isActive = phase !== 'setup';
+    onActiveGameChange?.(isActive);
+    if (!isActive) {
+      setRankingOpen(false);
+    }
+  }, [phase, onActiveGameChange]);
+
+  useEffect(() => {
+    return () => {
+      onActiveGameChange?.(false);
+    };
+  }, [onActiveGameChange]);
 
   const matchQuestions: TrueFalseQuestion[] = useMemo(() => {
     return TRUE_FALSE_QUESTIONS.slice(0, questionCount);
@@ -355,6 +374,32 @@ export function TeamTrueFalseQuiz({
   const revealedTotal = Object.values(revealedRounds).filter(Boolean).length;
   const currentAxisInfo = QUIZ_AXES.find((a) => a.id === currentQuestion?.axis);
 
+  const rankingModalEntries: RankingEntry[] = leaderboard.map((team) => ({
+    id: team.id,
+    rank: team.rank,
+    name: team.name,
+    score: team.points,
+    correctCount: team.correctAnswers,
+    subtitle: `Equipe ${String(team.originalIndex + 1).padStart(2, '0')}`,
+    isSelf: team.isUserTeam,
+    isParticipating: true,
+  }));
+
+  const renderRankingButton = () => (
+    <button
+      type="button"
+      onClick={() => setRankingOpen(true)}
+      aria-label={`Abrir ranking das ${teams.length} equipes`}
+      className="inline-flex min-h-[38px] items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-semibold text-slate-800 transition-colors hover:border-sky-400 hover:bg-sky-50/60 whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:hover:border-sky-500 dark:hover:bg-slate-700"
+    >
+      <Trophy className="h-4 w-4 text-amber-600 dark:text-amber-400" aria-hidden="true" />
+      <span>Ranking</span>
+      <span className="font-mono text-[11px] text-slate-500 tabular-nums dark:text-slate-400">
+        ({teams.length})
+      </span>
+    </button>
+  );
+
   // SETUP SCREEN
   if (phase === 'setup') {
     return (
@@ -568,8 +613,8 @@ export function TeamTrueFalseQuiz({
   // TIEBREAKER SCREEN
   if (phase === 'tiebreaker') {
     return (
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:items-start">
-        <div className="rounded-2xl border border-slate-200 bg-white p-6 sm:p-8 lg:col-span-8 dark:border-slate-800 dark:bg-slate-900">
+      <div className="mx-auto max-w-4xl">
+        <div className="rounded-2xl border border-slate-200 bg-white p-6 sm:p-8 dark:border-slate-800 dark:bg-slate-900">
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4 text-xs text-slate-500 dark:border-slate-800 dark:text-slate-400">
             <div className="flex items-center gap-2">
               <Scale className="h-4 w-4 text-amber-600 dark:text-amber-400" aria-hidden="true" />
@@ -583,13 +628,16 @@ export function TeamTrueFalseQuiz({
               </span>
             </div>
 
-            <button
-              type="button"
-              onClick={() => setPhase('finished')}
-              className="text-xs font-semibold text-slate-600 hover:text-slate-900 hover:underline whitespace-nowrap shrink-0 dark:text-slate-300 dark:hover:text-white"
-            >
-              Voltar ao placar
-            </button>
+            <div className="flex items-center gap-2.5">
+              {renderRankingButton()}
+              <button
+                type="button"
+                onClick={() => setPhase('finished')}
+                className="text-xs font-semibold text-slate-600 hover:text-slate-900 hover:underline whitespace-nowrap shrink-0 dark:text-slate-300 dark:hover:text-white"
+              >
+                Voltar ao placar
+              </button>
+            </div>
           </div>
 
           <h3
@@ -759,55 +807,13 @@ export function TeamTrueFalseQuiz({
           </div>
         </div>
 
-        {/* Live Scoreboard Sidebar */}
-        <aside className="rounded-2xl border border-slate-200 bg-white p-6 lg:col-span-4 dark:border-slate-800 dark:bg-slate-900">
-          <div className="flex items-center justify-between border-b border-slate-100 pb-4 dark:border-slate-800">
-            <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
-              Placar atualizado
-            </h3>
-            <span className="font-mono text-xs text-slate-500 dark:text-slate-400">Desempate</span>
-          </div>
-          <ol className="mt-4 space-y-2">
-            {leaderboard.map((team) => {
-              const inTie = tiebreakerTargetIds.includes(team.id);
-              return (
-                <li
-                  key={team.id}
-                  className={`flex items-center justify-between gap-3 rounded-xl border px-3.5 py-2.5 ${
-                    inTie
-                      ? 'border-amber-300 bg-amber-50/70 dark:border-amber-600 dark:bg-amber-950/35'
-                      : team.isUserTeam
-                        ? 'border-sky-300 bg-sky-50/70 dark:border-sky-700 dark:bg-sky-950/35'
-                        : 'border-slate-100 bg-slate-50/70 dark:border-slate-800 dark:bg-slate-800/50'
-                  }`}
-                >
-                  <div className="flex items-center gap-2.5 min-w-0">
-                    <span className="font-mono text-xs font-semibold text-slate-500 tabular-nums w-5 shrink-0 dark:text-slate-400">
-                      {team.rank}º
-                    </span>
-                    <div className="min-w-0">
-                      <p className="truncate text-xs font-semibold text-slate-900 dark:text-slate-100">
-                        {team.name}
-                      </p>
-                      {team.isUserTeam && (
-                        <p className="text-[11px] font-medium text-sky-700 dark:text-sky-400">
-                          Sua equipe
-                        </p>
-                      )}
-                    </div>
-                  </div>
-
-                  <div className="shrink-0 text-right font-mono tabular-nums">
-                    <span className="text-sm font-semibold text-slate-900 dark:text-slate-100">
-                      {team.points}
-                    </span>
-                    <span className="ml-1 text-[11px] text-slate-500 dark:text-slate-400">pts</span>
-                  </div>
-                </li>
-              );
-            })}
-          </ol>
-        </aside>
+        <LiveRankingModal
+          isOpen={rankingOpen}
+          onClose={() => setRankingOpen(false)}
+          title="Ranking das 8 equipes"
+          subtitle="Pontuação atualizada com a maior pontuação no topo"
+          entries={rankingModalEntries}
+        />
       </div>
     );
   }
@@ -1075,12 +1081,11 @@ export function TeamTrueFalseQuiz({
     );
   }
 
-  // PLAYING SCREEN
+  // PLAYING SCREEN (FULL FOCUS ON QUESTION, OPTIONS & RANKING ICON)
   return (
-    <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:items-start">
-      {/* Main Interactive Round Stage (8 cols) */}
-      <div className="rounded-2xl border border-slate-200 bg-white p-6 sm:p-8 lg:col-span-8 dark:border-slate-800 dark:bg-slate-900">
-        {/* Top Metadata Row */}
+    <div className="mx-auto max-w-4xl">
+      <div className="rounded-2xl border border-slate-200 bg-white p-6 sm:p-8 dark:border-slate-800 dark:bg-slate-900">
+        {/* Top Metadata Row + Ranking Icon */}
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4 text-xs text-slate-500 dark:border-slate-800 dark:text-slate-400">
           <div className="flex flex-wrap items-center gap-2">
             <span className="font-mono font-semibold text-slate-900 tabular-nums dark:text-slate-100">
@@ -1097,13 +1102,16 @@ export function TeamTrueFalseQuiz({
             </span>
           </div>
 
-          <button
-            type="button"
-            onClick={resetToSetup}
-            className="text-xs font-semibold text-slate-600 hover:text-slate-900 hover:underline whitespace-nowrap shrink-0 dark:text-slate-300 dark:hover:text-white"
-          >
-            Alterar equipes
-          </button>
+          <div className="flex items-center gap-3">
+            {renderRankingButton()}
+            <button
+              type="button"
+              onClick={resetToSetup}
+              className="text-xs font-semibold text-slate-600 hover:text-slate-900 hover:underline whitespace-nowrap shrink-0 dark:text-slate-300 dark:hover:text-white"
+            >
+              Alterar equipes
+            </button>
+          </div>
         </div>
 
         {/* Turn Indicator when in turn-based mode */}
@@ -1134,7 +1142,7 @@ export function TeamTrueFalseQuiz({
 
         {/* Statement Prompt */}
         <h3
-          className="mt-6 text-lg font-semibold leading-snug text-slate-900 sm:text-xl dark:text-slate-50"
+          className="mt-6 text-xl font-semibold leading-snug text-slate-900 sm:text-2xl dark:text-slate-50"
           style={{ textWrap: 'balance' }}
         >
           &ldquo;{currentQuestion.statement}&rdquo;
@@ -1466,62 +1474,13 @@ export function TeamTrueFalseQuiz({
         </div>
       </div>
 
-      {/* Right Live Scoreboard for all 8 Teams (4 cols) */}
-      <aside className="rounded-2xl border border-slate-200 bg-white p-6 lg:col-span-4 dark:border-slate-800 dark:bg-slate-900">
-        <div className="flex items-center justify-between border-b border-slate-100 pb-4 dark:border-slate-800">
-          <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
-            Placar ao vivo (8 equipes)
-          </h3>
-          <span className="font-mono text-xs text-slate-500 tabular-nums dark:text-slate-400">
-            Rodada {currentRoundIdx + 1}/{matchQuestions.length}
-          </span>
-        </div>
-
-        <ol className="mt-4 space-y-2">
-          {leaderboard.map((team) => (
-            <li
-              key={team.id}
-              className={`flex items-center justify-between gap-3 rounded-xl border px-3.5 py-2.5 ${
-                team.isUserTeam
-                  ? 'border-sky-300 bg-sky-50/70 dark:border-sky-700 dark:bg-sky-950/35'
-                  : 'border-slate-100 bg-slate-50/70 dark:border-slate-800 dark:bg-slate-800/50'
-              }`}
-            >
-              <div className="flex items-center gap-2.5 min-w-0">
-                <span className="font-mono text-xs font-semibold text-slate-500 tabular-nums w-5 shrink-0 dark:text-slate-400">
-                  {team.rank}º
-                </span>
-                <div className="min-w-0">
-                  <p className="truncate text-xs font-semibold text-slate-900 dark:text-slate-100">
-                    {team.name}
-                  </p>
-                  {team.isUserTeam && (
-                    <p className="text-[11px] font-medium text-sky-700 dark:text-sky-400">
-                      Sua equipe
-                    </p>
-                  )}
-                </div>
-              </div>
-
-              <div className="shrink-0 text-right font-mono tabular-nums">
-                <span className="text-sm font-semibold text-slate-900 dark:text-slate-100">
-                  {team.points}
-                </span>
-                <span className="ml-1 text-[11px] text-slate-500 dark:text-slate-400">pts</span>
-              </div>
-            </li>
-          ))}
-        </ol>
-
-        <div className="mt-5 border-t border-slate-100 pt-4 text-xs leading-relaxed text-slate-500 dark:border-slate-800 dark:text-slate-400">
-          Cada acerto vale{' '}
-          <strong className="font-semibold text-slate-700 dark:text-slate-200">
-            {POINTS_PER_CORRECT} pontos
-          </strong>
-          . Em caso de empate ao final, o sistema libera uma pergunta numérica de desempate (+
-          {TIEBREAKER_BONUS} pt).
-        </div>
-      </aside>
+      <LiveRankingModal
+        isOpen={rankingOpen}
+        onClose={() => setRankingOpen(false)}
+        title="Ranking das 8 equipes"
+        subtitle="Classificação ao vivo com a maior pontuação no topo"
+        entries={rankingModalEntries}
+      />
     </div>
   );
 }
