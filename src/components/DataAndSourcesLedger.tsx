@@ -13,7 +13,7 @@ export function DataAndSourcesLedger() {
       className="mx-auto max-w-[1200px] px-4 py-14 sm:px-6 lg:px-8"
       aria-labelledby="dados-heading"
     >
-      <div className="mb-8 flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
+      <div data-reveal="" className="mb-8 flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
         <div className="max-w-2xl">
           <p className="text-xs font-medium tracking-wide text-sky-700 dark:text-sky-400">
             Base Documental & Dados Verídicos
@@ -33,7 +33,10 @@ export function DataAndSourcesLedger() {
       </div>
 
       {/* Comparative Table: 3PL vs 4PL */}
-      <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
+      <div
+        data-reveal=""
+        className="overflow-hidden rounded-2xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900"
+      >
         <div className="flex items-center justify-between border-b border-slate-200 px-6 py-4 dark:border-slate-800">
           <div className="flex items-center gap-2">
             <BarChart3 className="h-4 w-4 text-sky-700 dark:text-sky-400" aria-hidden="true" />
@@ -98,7 +101,10 @@ export function DataAndSourcesLedger() {
       {/* Legal Timeline + Base Presentation Reference */}
       <div className="mt-8 grid grid-cols-1 gap-6 lg:grid-cols-12">
         {/* Legal Evolution (7 cols) */}
-        <div className="rounded-2xl border border-slate-200 bg-white p-6 lg:col-span-7 dark:border-slate-800 dark:bg-slate-900">
+        <div
+          data-reveal=""
+          className="rounded-2xl border border-slate-200 bg-white p-6 lg:col-span-7 dark:border-slate-800 dark:bg-slate-900"
+        >
           <div className="flex items-center gap-2 border-b border-slate-100 pb-4 dark:border-slate-800">
             <Scale className="h-4 w-4 text-sky-700 dark:text-sky-400" aria-hidden="true" />
             <h3 className="text-base font-semibold text-slate-900 dark:text-slate-100">
@@ -132,7 +138,10 @@ export function DataAndSourcesLedger() {
         </div>
 
         {/* Base Presentation & Institutional Sources (5 cols) */}
-        <div className="flex flex-col justify-between gap-6 rounded-2xl border border-slate-200 bg-white p-6 lg:col-span-5 dark:border-slate-800 dark:bg-slate-900">
+        <div
+          data-reveal=""
+          className="flex flex-col justify-between gap-6 rounded-2xl border border-slate-200 bg-white p-6 lg:col-span-5 dark:border-slate-800 dark:bg-slate-900"
+        >
           <div>
             <div className="flex items-center gap-2 border-b border-slate-100 pb-4 dark:border-slate-800">
               <FileSpreadsheet className="h-4 w-4 text-sky-700 dark:text-sky-400" aria-hidden="true" />

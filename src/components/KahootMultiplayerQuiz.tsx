@@ -134,6 +134,7 @@ export function KahootMultiplayerQuiz({ onActiveGameChange }: KahootMultiplayerQ
   } | null>(null);
   const clockOffsetRef = useRef<number>(0);
   const lastFeedbackKeyRef = useRef<string>('');
+  const autoRevealSentRoundRef = useRef<number | null>(null);
 
   const cleanupNetwork = useCallback(() => {
     activeRoomRef.current = null;
@@ -511,10 +512,11 @@ export function KahootMultiplayerQuiz({ onActiveGameChange }: KahootMultiplayerQ
     };
   }, [joinUrl]);
 
-  // Live synced round countdown
+  // Live synced round countdown + host fallback if timer expires while tab was throttled
   useEffect(() => {
     if (!roomState || roomState.phase !== 'question') {
       setSecondsLeft(0);
+      autoRevealSentRoundRef.current = null;
       return;
     }
 
@@ -522,12 +524,21 @@ export function KahootMultiplayerQuiz({ onActiveGameChange }: KahootMultiplayerQ
       const serverNow = Date.now() + clockOffsetRef.current;
       const remaining = Math.max(0, Math.ceil((roomState.roundDeadlineMs - serverNow) / 1000));
       setSecondsLeft(remaining);
+
+      if (
+        roomState.isHost &&
+        serverNow >= roomState.roundDeadlineMs + 500 &&
+        autoRevealSentRoundRef.current !== roomState.roundIndex
+      ) {
+        autoRevealSentRoundRef.current = roomState.roundIndex;
+        void sendAction({ type: 'host:reveal_round' });
+      }
     };
 
     updateTick();
     const timer = window.setInterval(updateTick, 250);
     return () => window.clearInterval(timer);
-  }, [roomState]);
+  }, [roomState, sendAction]);
 
   const handleCreateRoom = async () => {
     setIsCreating(true);
@@ -659,7 +670,10 @@ export function KahootMultiplayerQuiz({ onActiveGameChange }: KahootMultiplayerQ
     return (
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
         {/* Host Panel: Equipe 6 */}
-        <div className="flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-6 sm:p-8 lg:col-span-7 dark:border-slate-800 dark:bg-slate-900">
+        <div
+          data-reveal=""
+          className="flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-6 sm:p-8 lg:col-span-7 dark:border-slate-800 dark:bg-slate-900"
+        >
           <div>
             <div className="flex items-center gap-2 text-xs font-medium tracking-wide text-sky-700 dark:text-sky-400">
               <Crown className="h-4 w-4" aria-hidden="true" />
@@ -684,7 +698,8 @@ export function KahootMultiplayerQuiz({ onActiveGameChange }: KahootMultiplayerQ
                   aria-hidden="true"
                 />
                 <span>
-                  Apenas o Mestre da Sala (Equipe 6) pode iniciar a partida e revelar gabaritos
+                  O Mestre da Sala (Equipe 6) inicia a partida, também responde junto e o gabarito
+                  só abre após todos responderem ou o tempo acabar
                 </span>
               </li>
               <li className="flex items-center gap-2">
@@ -720,7 +735,10 @@ export function KahootMultiplayerQuiz({ onActiveGameChange }: KahootMultiplayerQ
         </div>
 
         {/* Join Room by PIN */}
-        <div className="flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-6 sm:p-8 lg:col-span-5 dark:border-slate-800 dark:bg-slate-900">
+        <div
+          data-reveal=""
+          className="flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-6 sm:p-8 lg:col-span-5 dark:border-slate-800 dark:bg-slate-900"
+        >
           <div>
             <div className="flex items-center gap-2 text-xs font-medium tracking-wide text-slate-600 dark:text-slate-300">
               <Users className="h-4 w-4 text-sky-700 dark:text-sky-400" aria-hidden="true" />
@@ -869,7 +887,10 @@ export function KahootMultiplayerQuiz({ onActiveGameChange }: KahootMultiplayerQ
 
   // Reusable Live Leaderboard Component (used in Final Classification)
   const renderLiveLeaderboard = (title = 'Placar em tempo real') => (
-    <aside className="rounded-2xl border border-slate-200 bg-white p-6 dark:border-slate-800 dark:bg-slate-900">
+    <aside
+      data-reveal=""
+      className="rounded-2xl border border-slate-200 bg-white p-6 dark:border-slate-800 dark:bg-slate-900"
+    >
       <div className="flex items-center justify-between border-b border-slate-100 pb-4 dark:border-slate-800">
         <div className="flex items-center gap-2">
           <Award className="h-4 w-4 text-sky-700 dark:text-sky-400" aria-hidden="true" />
@@ -1041,7 +1062,10 @@ export function KahootMultiplayerQuiz({ onActiveGameChange }: KahootMultiplayerQ
       {roomState.phase === 'lobby' && (
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:items-start">
           {/* Left: 8 Teams Real-Time Selection (7 cols) */}
-          <div className="rounded-2xl border border-slate-200 bg-white p-6 sm:p-8 lg:col-span-7 dark:border-slate-800 dark:bg-slate-900">
+          <div
+            data-reveal=""
+            className="rounded-2xl border border-slate-200 bg-white p-6 sm:p-8 lg:col-span-7 dark:border-slate-800 dark:bg-slate-900"
+          >
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-4 dark:border-slate-800">
               <div>
                 <h3 className="text-lg font-semibold text-slate-900 dark:text-slate-50">
@@ -1158,7 +1182,10 @@ export function KahootMultiplayerQuiz({ onActiveGameChange }: KahootMultiplayerQ
           {/* Right: QR Code Hosting + Host Controls (5 cols) */}
           <div className="space-y-6 lg:col-span-5">
             {/* QR Code Host Card */}
-            <div className="rounded-2xl border border-slate-200 bg-white p-6 dark:border-slate-800 dark:bg-slate-900">
+            <div
+              data-reveal=""
+              className="rounded-2xl border border-slate-200 bg-white p-6 dark:border-slate-800 dark:bg-slate-900"
+            >
               <div className="flex items-center justify-between border-b border-slate-100 pb-4 dark:border-slate-800">
                 <div>
                   <span className="text-xs font-medium text-sky-700 dark:text-sky-400">
@@ -1229,7 +1256,10 @@ export function KahootMultiplayerQuiz({ onActiveGameChange }: KahootMultiplayerQ
             </div>
 
             {/* Host-Only Match Settings & Start Button */}
-            <div className="rounded-2xl border border-slate-200 bg-white p-6 dark:border-slate-800 dark:bg-slate-900">
+            <div
+              data-reveal=""
+              className="rounded-2xl border border-slate-200 bg-white p-6 dark:border-slate-800 dark:bg-slate-900"
+            >
               {roomState.isHost ? (
                 <>
                   <div className="flex items-center gap-2 border-b border-slate-100 pb-3 dark:border-slate-800">
@@ -1394,7 +1424,10 @@ export function KahootMultiplayerQuiz({ onActiveGameChange }: KahootMultiplayerQ
       {/* PHASE 2 & 3: QUESTION & REVEAL (FULL FOCUS ON QUESTION + OPTIONS) */}
       {(roomState.phase === 'question' || roomState.phase === 'reveal') &&
         roomState.currentQuestion && (
-          <div className="rounded-2xl border border-slate-200 bg-white p-6 sm:p-8 dark:border-slate-800 dark:bg-slate-900">
+          <div
+            data-reveal=""
+            className="rounded-2xl border border-slate-200 bg-white p-6 sm:p-8 dark:border-slate-800 dark:bg-slate-900"
+          >
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4 text-xs text-slate-500 dark:border-slate-800 dark:text-slate-400">
               <div className="flex flex-wrap items-center gap-2">
                 <span className="font-mono font-semibold text-slate-900 tabular-nums dark:text-slate-100">
@@ -1499,7 +1532,8 @@ export function KahootMultiplayerQuiz({ onActiveGameChange }: KahootMultiplayerQ
                         })}
                       </div>
                       <p className="text-center text-xs text-slate-600 dark:text-slate-300">
-                        Resposta salva! Aguardando as demais equipes ou o Mestre da Sala revelar o gabarito...
+                        Resposta salva! Aguardando todas as equipes terminarem de responder ou o
+                        tempo acabar...
                       </p>
                     </div>
                   ) : (
@@ -1625,6 +1659,7 @@ export function KahootMultiplayerQuiz({ onActiveGameChange }: KahootMultiplayerQ
             {/* Reveal Answer Explanation + Quem acertou */}
             {roomState.phase === 'reveal' && roomState.currentQuestion.isTrue !== undefined && (
               <div
+                data-reveal=""
                 className="mt-6 rounded-xl border border-slate-200 bg-slate-50 p-5 dark:border-slate-800 dark:bg-slate-800/60"
                 role="status"
                 aria-live="polite"
@@ -1763,22 +1798,18 @@ export function KahootMultiplayerQuiz({ onActiveGameChange }: KahootMultiplayerQ
               </div>
             )}
 
-            {/* Host Round Control Footer */}
+            {/* Round Control Footer */}
             <div className="mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-5 dark:border-slate-800">
               <span className="font-mono text-xs text-slate-600 tabular-nums dark:text-slate-400">
-                {roomState.answeredEligibleCount}/{roomState.eligibleTeamCount} equipes conectadas
+                {roomState.answeredEligibleCount}/{roomState.eligibleTeamCount} participantes
                 responderam
               </span>
 
               {roomState.isHost ? (
                 roomState.phase === 'question' ? (
-                  <button
-                    type="button"
-                    onClick={() => void sendAction({ type: 'host:reveal_round' })}
-                    className="inline-flex min-h-[42px] items-center gap-2 rounded-lg bg-slate-900 px-5 py-2 text-xs font-semibold text-white hover:bg-slate-800 whitespace-nowrap shrink-0 dark:bg-sky-600 dark:hover:bg-sky-700"
-                  >
-                    <span>Revelar gabarito agora</span>
-                  </button>
+                  <span className="text-xs font-medium text-slate-600 dark:text-slate-300">
+                    O gabarito aparece automaticamente quando todos responderem ou o tempo acabar
+                  </span>
                 ) : (
                   <button
                     type="button"
@@ -1797,7 +1828,7 @@ export function KahootMultiplayerQuiz({ onActiveGameChange }: KahootMultiplayerQ
                 <span className="text-xs text-slate-500 dark:text-slate-400">
                   {roomState.phase === 'reveal'
                     ? 'Aguardando Equipe 6 avançar para a próxima rodada...'
-                    : 'Responda antes do tempo acabar'}
+                    : 'O gabarito aparece após todos responderem ou o tempo acabar'}
                 </span>
               )}
             </div>
@@ -1806,7 +1837,10 @@ export function KahootMultiplayerQuiz({ onActiveGameChange }: KahootMultiplayerQ
 
       {/* PHASE 4: TIEBREAKER */}
       {roomState.phase === 'tiebreaker' && roomState.tiebreaker && (
-        <div className="rounded-2xl border border-slate-200 bg-white p-6 sm:p-8 dark:border-slate-800 dark:bg-slate-900">
+        <div
+          data-reveal=""
+          className="rounded-2xl border border-slate-200 bg-white p-6 sm:p-8 dark:border-slate-800 dark:bg-slate-900"
+        >
           <div className="flex items-center gap-2 border-b border-slate-100 pb-4 text-xs dark:border-slate-800">
             <Scale className="h-4 w-4 text-amber-600 dark:text-amber-400" aria-hidden="true" />
             <span className="font-semibold text-amber-800 dark:text-amber-300">
@@ -1979,7 +2013,10 @@ export function KahootMultiplayerQuiz({ onActiveGameChange }: KahootMultiplayerQ
 
       {/* PHASE 5: FINAL PODIUM */}
       {roomState.phase === 'finished' && (
-        <div className="rounded-2xl border border-slate-200 bg-white p-6 sm:p-8 dark:border-slate-800 dark:bg-slate-900">
+        <div
+          data-reveal=""
+          className="rounded-2xl border border-slate-200 bg-white p-6 sm:p-8 dark:border-slate-800 dark:bg-slate-900"
+        >
           {roomState.tiedGroups.length > 0 && (
             <div className="mb-6 flex flex-col gap-3 rounded-xl border border-amber-300 bg-amber-50/70 p-5 sm:flex-row sm:items-center sm:justify-between dark:border-amber-700/80 dark:bg-amber-950/35">
               <div className="flex items-start gap-3">

@@ -168,6 +168,7 @@ export function createRoomRecord(
   const hostTeam = teams.find((t) => t.isHostTeam);
   if (hostTeam) {
     hostTeam.claimedByClientId = hostClientId;
+    hostTeam.connected = true;
     hostTeam.lastSeenMs = Date.now();
   }
 
@@ -180,7 +181,7 @@ export function createRoomRecord(
       questionCount: 16,
       roundSeconds: 30,
       scoringMode: 'kahoot',
-      hostParticipates: false,
+      hostParticipates: true,
     },
     teams,
     roundIndex: 0,
@@ -658,6 +659,29 @@ export function processRoomAction(
   }
 
   if (type === 'host:reveal_round') {
+    if (room.phase !== 'question') return { ok: true };
+    const activeQs = getActiveQuestions(room);
+    const currentQ = activeQs[room.roundIndex];
+    const votes = currentQ ? room.answersByRound[currentQ.id] ?? {} : {};
+    const eligibleConnected = room.teams.filter(
+      (t) =>
+        t.claimedByClientId &&
+        t.connected &&
+        (room.settings.hostParticipates || !t.isHostTeam)
+    );
+    const allAnswered =
+      eligibleConnected.length > 0 &&
+      eligibleConnected.every((t) => votes[t.id] !== undefined);
+    const timeExpired = Date.now() >= room.roundDeadlineMs;
+
+    if (!allAnswered && !timeExpired) {
+      return {
+        ok: false,
+        error:
+          'O gabarito só é exibido quando todos terminarem de responder ou quando o tempo acabar.',
+      };
+    }
+
     evaluateAndRevealRound(room, onBroadcast);
     return { ok: true };
   }

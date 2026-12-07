@@ -69,7 +69,10 @@ export function TopThreePodium({
   ];
 
   return (
-    <div className="rounded-2xl border border-slate-200 bg-slate-50/60 p-5 sm:p-6 dark:border-slate-800 dark:bg-slate-900/70">
+    <div
+      data-reveal=""
+      className="rounded-2xl border border-slate-200 bg-slate-50/60 p-5 sm:p-6 dark:border-slate-800 dark:bg-slate-900/70"
+    >
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-4 dark:border-slate-800">
         <div className="flex items-center gap-2.5">
           <Trophy className="h-5 w-5 text-amber-600 dark:text-amber-400" aria-hidden="true" />
@@ -86,7 +89,11 @@ export function TopThreePodium({
           const displayRank = item?.rank ?? slot.position;
 
           return (
-            <div key={slot.position} className="flex flex-col items-center text-center min-w-0">
+            <div
+              key={slot.position}
+              data-reveal=""
+              className="flex flex-col items-center text-center min-w-0"
+            >
               <div className="mb-2.5 w-full px-1">
                 {item ? (
                   <>

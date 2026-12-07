@@ -283,7 +283,10 @@ export function QuizEngine({
 
       {/* Header & Track Selector (Hidden in Focus Mode so screen focuses on question & options) */}
       {!isQuizFocused && (
-        <div className="mb-8 flex flex-col gap-5 border-b border-slate-200 pb-6 lg:flex-row lg:items-end lg:justify-between dark:border-slate-800">
+        <div
+          data-reveal=""
+          className="mb-8 flex flex-col gap-5 border-b border-slate-200 pb-6 lg:flex-row lg:items-end lg:justify-between dark:border-slate-800"
+        >
           <div className="max-w-2xl">
             <p className="text-xs font-medium tracking-wide text-sky-700 dark:text-sky-400">
               Avaliação Interativa · Conteúdo Programático + Fontes Verificadas
@@ -426,7 +429,10 @@ export function QuizEngine({
         <>
           {/* Thematic Filter Tabs */}
           {!isQuizFocused && (
-            <div className="mb-8 flex flex-wrap items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-100 p-1.5 dark:border-slate-800 dark:bg-slate-900">
+            <div
+              data-reveal=""
+              className="mb-8 flex flex-wrap items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-100 p-1.5 dark:border-slate-800 dark:bg-slate-900"
+            >
               <button
                 type="button"
                 onClick={() => onSelectAxis('all')}
@@ -463,7 +469,10 @@ export function QuizEngine({
           {!isCompleted && currentQuestion ? (
             <div className="mx-auto max-w-4xl">
               {/* Question Stage */}
-              <div className="rounded-2xl border border-slate-200 bg-white p-6 sm:p-8 dark:border-slate-800 dark:bg-slate-900">
+              <div
+                data-reveal=""
+                className="rounded-2xl border border-slate-200 bg-white p-6 sm:p-8 dark:border-slate-800 dark:bg-slate-900"
+              >
                 {/* Quiet Inline Metadata Row + Progresso Icon */}
                 <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4 text-xs text-slate-500 dark:border-slate-800 dark:text-slate-400">
                   <div className="flex flex-wrap items-center gap-2">
@@ -589,6 +598,7 @@ export function QuizEngine({
                 {/* Immediate Dual-Coded Feedback & Verified Source */}
                 {hasAnswered && (
                   <div
+                    data-reveal=""
                     className={`mt-6 rounded-xl border p-5 ${
                       isCorrect
                         ? 'border-emerald-200 bg-emerald-50/50 dark:border-emerald-800 dark:bg-emerald-950/30'
@@ -690,7 +700,10 @@ export function QuizEngine({
             </div>
           ) : (
             /* Diagnostic Results View */
-            <div className="rounded-2xl border border-slate-200 bg-white p-6 sm:p-8 dark:border-slate-800 dark:bg-slate-900">
+            <div
+              data-reveal=""
+              className="rounded-2xl border border-slate-200 bg-white p-6 sm:p-8 dark:border-slate-800 dark:bg-slate-900"
+            >
               <div className="grid grid-cols-1 gap-8 border-b border-slate-200 pb-8 lg:grid-cols-12 lg:items-center dark:border-slate-800">
                 <div className="lg:col-span-7">
                   <p className="text-xs font-medium tracking-wide text-sky-700 dark:text-sky-400">
@@ -757,6 +770,7 @@ export function QuizEngine({
                   {axisBreakdown.map((item) => (
                     <div
                       key={item.id}
+                      data-reveal=""
                       className="rounded-xl border border-slate-200 bg-slate-50/70 p-4 dark:border-slate-800 dark:bg-slate-800/60"
                     >
                       <div className="flex items-center justify-between gap-2">

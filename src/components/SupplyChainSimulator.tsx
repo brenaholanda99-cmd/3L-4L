@@ -35,7 +35,7 @@ export function SupplyChainSimulator({ onStartTrackQuiz }: SupplyChainSimulatorP
       className="mx-auto max-w-[1200px] px-4 py-14 sm:px-6 lg:px-8"
       aria-labelledby="simulador-heading"
     >
-      <div className="mb-8 flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
+      <div data-reveal="" className="mb-8 flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
         <div className="max-w-2xl">
           <p className="text-xs font-medium tracking-wide text-sky-700 dark:text-sky-400">
             Simulador de Arquitetura Logística · Níveis 1PL a 5PL
@@ -58,6 +58,7 @@ export function SupplyChainSimulator({ onStartTrackQuiz }: SupplyChainSimulatorP
       <div
         role="tablist"
         aria-label="Modelos de operação logística"
+        data-reveal=""
         className="mb-6 grid grid-cols-2 gap-1.5 rounded-xl border border-slate-200 bg-slate-100 p-1.5 sm:grid-cols-5 dark:border-slate-800 dark:bg-slate-900"
       >
         {PL_MODELS.map((model) => {
@@ -95,7 +96,10 @@ export function SupplyChainSimulator({ onStartTrackQuiz }: SupplyChainSimulatorP
       {/* Two-Zone Educational Sandbox Layout */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:items-stretch">
         {/* Left/Top Zone: Interactive Visual Stage (7 cols) */}
-        <div className="flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-6 lg:col-span-7 dark:border-slate-800 dark:bg-slate-900">
+        <div
+          data-reveal=""
+          className="flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-6 lg:col-span-7 dark:border-slate-800 dark:bg-slate-900"
+        >
           <div>
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-4 dark:border-slate-800">
               <div>
@@ -213,7 +217,10 @@ export function SupplyChainSimulator({ onStartTrackQuiz }: SupplyChainSimulatorP
         </div>
 
         {/* Right Zone: Control & Concept Deck (5 cols) */}
-        <div className="flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-6 lg:col-span-5 dark:border-slate-800 dark:bg-slate-900">
+        <div
+          data-reveal=""
+          className="flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-6 lg:col-span-5 dark:border-slate-800 dark:bg-slate-900"
+        >
           <div>
             <h3 className="text-base font-semibold text-slate-900 dark:text-slate-50">
               Matriz de governança e riscos ({activeModel.id})

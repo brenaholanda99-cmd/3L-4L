@@ -403,7 +403,10 @@ export function TeamTrueFalseQuiz({
   // SETUP SCREEN
   if (phase === 'setup') {
     return (
-      <div className="rounded-2xl border border-slate-200 bg-white p-6 sm:p-8 dark:border-slate-800 dark:bg-slate-900">
+      <div
+        data-reveal=""
+        className="rounded-2xl border border-slate-200 bg-white p-6 sm:p-8 dark:border-slate-800 dark:bg-slate-900"
+      >
         <div className="flex flex-col gap-4 border-b border-slate-200 pb-6 lg:flex-row lg:items-end lg:justify-between dark:border-slate-800">
           <div>
             <p className="text-xs font-medium tracking-wide text-sky-700 dark:text-sky-400">
@@ -451,6 +454,7 @@ export function TeamTrueFalseQuiz({
             {teams.map((team, idx) => (
               <div
                 key={team.id}
+                data-reveal=""
                 className={`rounded-xl border p-3.5 transition-colors ${
                   team.isUserTeam
                     ? 'border-sky-400 bg-sky-50/50 dark:border-sky-600 dark:bg-sky-950/35'
@@ -614,7 +618,10 @@ export function TeamTrueFalseQuiz({
   if (phase === 'tiebreaker') {
     return (
       <div className="mx-auto max-w-4xl">
-        <div className="rounded-2xl border border-slate-200 bg-white p-6 sm:p-8 dark:border-slate-800 dark:bg-slate-900">
+        <div
+          data-reveal=""
+          className="rounded-2xl border border-slate-200 bg-white p-6 sm:p-8 dark:border-slate-800 dark:bg-slate-900"
+        >
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4 text-xs text-slate-500 dark:border-slate-800 dark:text-slate-400">
             <div className="flex items-center gap-2">
               <Scale className="h-4 w-4 text-amber-600 dark:text-amber-400" aria-hidden="true" />
@@ -830,7 +837,10 @@ export function TeamTrueFalseQuiz({
     }));
 
     return (
-      <div className="rounded-2xl border border-slate-200 bg-white p-6 sm:p-8 dark:border-slate-800 dark:bg-slate-900">
+      <div
+        data-reveal=""
+        className="rounded-2xl border border-slate-200 bg-white p-6 sm:p-8 dark:border-slate-800 dark:bg-slate-900"
+      >
         {/* Tie Alert & One-Click Tiebreaker Trigger */}
         {tiedGroups.length > 0 && (
           <div className="mb-8 rounded-xl border border-amber-300 bg-amber-50/70 p-5 dark:border-amber-700/80 dark:bg-amber-950/35">
@@ -1084,7 +1094,10 @@ export function TeamTrueFalseQuiz({
   // PLAYING SCREEN (FULL FOCUS ON QUESTION, OPTIONS & RANKING ICON)
   return (
     <div className="mx-auto max-w-4xl">
-      <div className="rounded-2xl border border-slate-200 bg-white p-6 sm:p-8 dark:border-slate-800 dark:bg-slate-900">
+      <div
+        data-reveal=""
+        className="rounded-2xl border border-slate-200 bg-white p-6 sm:p-8 dark:border-slate-800 dark:bg-slate-900"
+      >
         {/* Top Metadata Row + Ranking Icon */}
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4 text-xs text-slate-500 dark:border-slate-800 dark:text-slate-400">
           <div className="flex flex-wrap items-center gap-2">
@@ -1346,6 +1359,7 @@ export function TeamTrueFalseQuiz({
         {/* Revealed Answer Explanation + Quem acertou */}
         {isCurrentRevealed && (
           <div
+            data-reveal=""
             className={`mt-6 rounded-xl border p-5 ${
               currentQuestion.isTrue
                 ? 'border-emerald-200 bg-emerald-50/50 dark:border-emerald-800 dark:bg-emerald-950/30'

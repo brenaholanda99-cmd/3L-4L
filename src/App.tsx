@@ -13,6 +13,7 @@ import {
   subscribeEdgeFlash,
   type EdgeFlashKind,
 } from './utils/feedbackEffects';
+import { useSmoothBlockReveal } from './utils/useSmoothBlockReveal';
 
 const HERO_IMAGE_SRC = heroImage;
 
@@ -32,6 +33,9 @@ export default function App() {
   const [flashKind, setFlashKind] = useState<EdgeFlashKind | null>(null);
   const [isQuizFocused, setIsQuizFocused] = useState(false);
   const flashTimerRef = useRef<number | null>(null);
+  const mainRef = useRef<HTMLElement | null>(null);
+
+  useSmoothBlockReveal(mainRef, `${quizMode}:${isQuizFocused}`);
 
   useEffect(() => {
     applyTheme(theme);
@@ -194,7 +198,7 @@ export default function App() {
         </div>
       </header>
 
-      <main>
+      <main ref={mainRef}>
         {/* Hero Split + 4-Column Verified KPI Strip */}
         {!isQuizFocused && (
         <section
@@ -205,7 +209,7 @@ export default function App() {
           <div className="mx-auto max-w-[1200px] px-4 py-12 sm:px-6 lg:px-8 lg:py-16">
             <div className="grid grid-cols-1 gap-10 lg:grid-cols-12 lg:items-stretch">
               {/* Hero Copy (6 cols) */}
-              <div className="flex flex-col justify-center lg:col-span-6">
+              <div data-reveal="" className="flex flex-col justify-center lg:col-span-6">
                 <p className="text-xs font-medium tracking-wide text-sky-700 dark:text-sky-400">
                   Terceirização (3PL) & Quarteirização (4PL) na Logística
                 </p>
@@ -246,7 +250,7 @@ export default function App() {
               </div>
 
               {/* Hero Visual (6 cols) */}
-              <div className="lg:col-span-6">
+              <div data-reveal="" className="lg:col-span-6">
                 <div className="relative h-full min-h-[260px] overflow-hidden rounded-2xl border border-slate-200 bg-slate-100 dark:border-slate-800 dark:bg-slate-800">
                   {!imageFailed ? (
                     <img
@@ -277,6 +281,7 @@ export default function App() {
               {VERIFIED_STATS.map((stat) => (
                 <div
                   key={stat.id}
+                  data-reveal=""
                   className="rounded-xl border border-slate-200 bg-slate-50/70 p-4 dark:border-slate-800 dark:bg-slate-800/60"
                 >
                   <div className="flex items-baseline justify-between gap-2">
