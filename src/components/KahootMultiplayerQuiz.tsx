@@ -9,6 +9,7 @@ import {
   Clock,
   Copy,
   Crown,
+  ExternalLink,
   LogOut,
   Maximize2,
   Play,
@@ -24,102 +25,59 @@ import {
   XCircle,
 } from 'lucide-react';
 import { QUIZ_AXES } from '../data/logisticsData';
+import type { RoomStatePayload } from '../utils/kahootRoomCore';
+import {
+  connectP2PGuestRoom,
+  startP2PHostRoom,
+  type P2PRoomController,
+} from '../utils/p2pRoomEngine';
 
-type RoomPhase = 'lobby' | 'question' | 'reveal' | 'tiebreaker' | 'finished';
-type ScoringMode = 'kahoot' | 'fixed10';
+type TransportKind = 'server' | 'p2p';
 
-interface PublicTeamView {
-  id: string;
-  order: number;
-  name: string;
-  isHostTeam: boolean;
-  claimed: boolean;
-  claimedByMe: boolean;
-  connected: boolean;
-  score: number;
-  correctCount: number;
-  answeredCount: number;
-  tiebreakerBonus: number;
-  lastRoundDelta: number;
-  lastRoundCorrect: boolean | null;
-  hasAnsweredCurrent: boolean;
-  currentChoice?: boolean;
-  rank: number;
-}
-
-interface RoomSettings {
-  questionCount: 8 | 16;
-  roundSeconds: 20 | 30 | 45;
-  scoringMode: ScoringMode;
-  hostParticipates: boolean;
-}
-
-interface TiedGroup {
-  rank: number;
-  score: number;
-  teamIds: string[];
-  teamNames: string[];
-}
-
-interface RoomStatePayload {
-  type: 'room:state';
-  serverTimeMs: number;
-  roomCode: string;
-  isHost: boolean;
-  myTeamId: string | null;
-  phase: RoomPhase;
-  settings: RoomSettings;
-  roundIndex: number;
-  totalRounds: number;
-  roundStartedAtMs: number;
-  roundDeadlineMs: number;
-  answeredEligibleCount: number;
-  eligibleTeamCount: number;
-  teamsInOrder: PublicTeamView[];
-  leaderboard: PublicTeamView[];
-  tiedGroups: TiedGroup[];
-  currentQuestion: {
-    id: string;
-    axis: string;
-    focusLayer: string;
-    statement: string;
-    isTrue?: boolean;
-    explanation?: string;
-    sourceLabel?: string;
-  } | null;
-  tiebreaker: {
-    questionIndex: number;
-    totalTiebreakers: number;
-    prompt: string;
-    unit: string;
-    step: number;
-    targetTeamIds: string[];
-    revealed: boolean;
-    winners: string[];
-    submittedTeamIds: string[];
-    guesses: Record<string, number>;
-    correctValue?: number;
-    explanation?: string;
-    sourceLabel?: string;
-  } | null;
-}
-
-function getOrCreateClientId(): string {
+function getOrCreateTabClientId(): string {
   if (typeof window === 'undefined') return 'ssr-client';
-  const key = 'logistica_kahoot_client_id';
-  let id = window.localStorage.getItem(key);
-  if (!id) {
-    id = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
-    window.localStorage.setItem(key, id);
+  const key = 'logistica_kahoot_tab_client_id';
+  try {
+    let id = window.sessionStorage.getItem(key);
+    if (!id) {
+      id = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+      window.sessionStorage.setItem(key, id);
+    }
+    return id;
+  } catch {
+    return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
   }
-  return id;
 }
 
-function getRoomJoinUrl(roomCode: string): string {
-  if (typeof window === 'undefined' || !window.location.protocol.startsWith('http')) {
-    return `https://ais-pre-ry4h4c2nzcdruz6rmm6set-52358408411.us-east5.run.app/?sala=${roomCode}#quiz`;
+function saveTabHostSecret(roomCode: string, hostSecret: string) {
+  try {
+    window.sessionStorage.setItem(`kahoot_host_${roomCode}`, hostSecret);
+  } catch {
+    // Ignore storage errors
   }
-  return `${window.location.origin}${window.location.pathname}?sala=${roomCode}#quiz`;
+}
+
+function getTabHostSecret(roomCode: string): string {
+  try {
+    return window.sessionStorage.getItem(`kahoot_host_${roomCode}`) ?? '';
+  } catch {
+    return '';
+  }
+}
+
+function getRoomJoinUrl(roomCode: string, transport: TransportKind): string {
+  if (typeof window === 'undefined' || !window.location.protocol.startsWith('http')) {
+    return `https://ais-pre-ry4h4c2nzcdruz6rmm6set-52358408411.us-east5.run.app/?sala=${roomCode}${transport === 'p2p' ? '&p2p=1' : ''}#quiz`;
+  }
+  const url = new URL(window.location.href);
+  url.searchParams.set('sala', roomCode);
+  if (transport === 'p2p') {
+    url.searchParams.set('p2p', '1');
+  } else {
+    url.searchParams.delete('p2p');
+  }
+  url.hash = 'quiz';
+  return url.toString();
 }
 
 function getWebSocketUrl(): string {
@@ -127,15 +85,26 @@ function getWebSocketUrl(): string {
   return `${protocol}//${window.location.host}/ws`;
 }
 
-export function KahootMultiplayerQuiz() {
-  const isOfflineFile =
-    typeof window !== 'undefined' && !window.location.protocol.startsWith('http');
+function generateSixDigitCode(): string {
+  return String(Math.floor(100000 + Math.random() * 900000));
+}
 
-  const [clientId] = useState<string>(() => getOrCreateClientId());
+function generateRandomSecret(): string {
+  return `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 14)}`;
+}
+
+export function KahootMultiplayerQuiz() {
+  const isPrivateDevPreview =
+    typeof window !== 'undefined' && window.location.hostname.startsWith('ais-dev-');
+
+  const [clientId] = useState<string>(() => getOrCreateTabClientId());
   const [roomState, setRoomState] = useState<RoomStatePayload | null>(null);
+  const [transportKind, setTransportKind] = useState<TransportKind>('server');
   const [joinCodeInput, setJoinCodeInput] = useState('');
   const [errorMsg, setErrorMsg] = useState<string>('');
   const [wsConnected, setWsConnected] = useState(false);
+  const [httpSyncActive, setHttpSyncActive] = useState(false);
+  const [p2pConnected, setP2pConnected] = useState(false);
   const [isCreating, setIsCreating] = useState(false);
   const [isJoining, setIsJoining] = useState(false);
   const [qrDataUrl, setQrDataUrl] = useState<string>('');
@@ -146,99 +115,287 @@ export function KahootMultiplayerQuiz() {
   const [hostTiebreakerInputs, setHostTiebreakerInputs] = useState<Record<string, string>>({});
 
   const wsRef = useRef<WebSocket | null>(null);
+  const p2pRef = useRef<P2PRoomController | null>(null);
   const reconnectTimerRef = useRef<number | null>(null);
-  const activeRoomRef = useRef<{ code: string; hostSecret: string } | null>(null);
+  const pollTimerRef = useRef<number | null>(null);
+  const activeRoomRef = useRef<{
+    code: string;
+    hostSecret: string;
+    transport: TransportKind;
+  } | null>(null);
   const clockOffsetRef = useRef<number>(0);
 
-  const sendWs = useCallback((payload: Record<string, unknown>) => {
-    if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
-      wsRef.current.send(JSON.stringify(payload));
+  const cleanupNetwork = useCallback(() => {
+    activeRoomRef.current = null;
+    if (reconnectTimerRef.current) {
+      window.clearTimeout(reconnectTimerRef.current);
+      reconnectTimerRef.current = null;
     }
+    if (pollTimerRef.current) {
+      window.clearInterval(pollTimerRef.current);
+      pollTimerRef.current = null;
+    }
+    if (wsRef.current) {
+      const oldWs = wsRef.current;
+      wsRef.current = null;
+      oldWs.onopen = null;
+      oldWs.onmessage = null;
+      oldWs.onclose = null;
+      oldWs.onerror = null;
+      oldWs.close();
+    }
+    if (p2pRef.current) {
+      p2pRef.current.close();
+      p2pRef.current = null;
+    }
+    setWsConnected(false);
+    setHttpSyncActive(false);
+    setP2pConnected(false);
   }, []);
 
-  const connectToRoomSocket = useCallback(
-    (roomCode: string, hostSecret = '') => {
-      if (isOfflineFile) return;
+  const applyIncomingState = useCallback((next: RoomStatePayload) => {
+    clockOffsetRef.current = next.serverTimeMs - Date.now();
+    setRoomState(next);
+    setErrorMsg('');
+    setIsJoining(false);
+  }, []);
 
-      activeRoomRef.current = { code: roomCode, hostSecret };
-      if (reconnectTimerRef.current) {
-        window.clearTimeout(reconnectTimerRef.current);
-        reconnectTimerRef.current = null;
+  // Send action via WebSocket OR automatic HTTP POST fallback (or P2P controller)
+  const sendAction = useCallback(
+    async (payload: Record<string, unknown>) => {
+      const active = activeRoomRef.current;
+      if (!active) return;
+
+      if (active.transport === 'p2p') {
+        p2pRef.current?.sendAction(payload);
+        return;
       }
-      if (wsRef.current) {
-        wsRef.current.close();
-        wsRef.current = null;
+
+      if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
+        wsRef.current.send(JSON.stringify(payload));
+        return;
       }
 
-      const ws = new WebSocket(getWebSocketUrl());
-      wsRef.current = ws;
-
-      ws.onopen = () => {
-        setWsConnected(true);
-        setIsJoining(false);
-        setErrorMsg('');
-        ws.send(
-          JSON.stringify({
-            type: 'room:join',
-            roomCode,
+      // HTTP POST fallback when WebSocket is unavailable or mid-reconnect
+      try {
+        const res = await fetch(`/api/rooms/${active.code}/action`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            ...(active.hostSecret ? { 'x-host-secret': active.hostSecret } : {}),
+          },
+          body: JSON.stringify({
             clientId,
-            hostSecret,
-          })
-        );
-      };
-
-      ws.onmessage = (event) => {
-        try {
-          const data = JSON.parse(String(event.data)) as
-            | RoomStatePayload
-            | { type: 'room:error'; message: string };
-
-          if (data.type === 'room:error') {
-            setErrorMsg(data.message);
-            setIsJoining(false);
-            return;
-          }
-
-          if (data.type === 'room:state') {
-            clockOffsetRef.current = data.serverTimeMs - Date.now();
-            setRoomState(data);
-            setErrorMsg('');
-            setIsJoining(false);
-          }
-        } catch {
-          // Ignore malformed frame
+            hostSecret: active.hostSecret,
+            action: payload,
+          }),
+        });
+        const data = (await res.json().catch(() => ({}))) as {
+          state?: RoomStatePayload;
+          error?: string;
+        };
+        if (data.state) {
+          applyIncomingState(data.state);
         }
-      };
-
-      ws.onclose = () => {
-        setWsConnected(false);
-        if (activeRoomRef.current) {
-          const target = activeRoomRef.current;
-          reconnectTimerRef.current = window.setTimeout(() => {
-            if (activeRoomRef.current?.code === target.code) {
-              connectToRoomSocket(target.code, target.hostSecret);
-            }
-          }, 1800);
+        if (!res.ok && data.error) {
+          setErrorMsg(data.error);
+        } else if (res.ok) {
+          setHttpSyncActive(true);
         }
-      };
-
-      ws.onerror = () => {
-        setWsConnected(false);
-      };
+      } catch {
+        setErrorMsg('Falha temporária de conexão ao enviar comando.');
+      }
     },
-    [clientId, isOfflineFile]
+    [applyIncomingState, clientId]
+  );
+
+  // HTTP state polling loop (runs whenever transport='server' and WebSocket is not open)
+  const syncRoomStateViaHttp = useCallback(async () => {
+    const active = activeRoomRef.current;
+    if (!active || active.transport !== 'server') return;
+
+    try {
+      const qs = new URLSearchParams({ clientId });
+      const res = await fetch(`/api/rooms/${active.code}/state?${qs.toString()}`, {
+        headers: active.hostSecret ? { 'x-host-secret': active.hostSecret } : {},
+      });
+      if (!res.ok) {
+        if (res.status === 404) {
+          setErrorMsg('Sala não encontrada ou encerrada no servidor.');
+          setIsJoining(false);
+        }
+        return;
+      }
+      const data = (await res.json()) as { state?: RoomStatePayload };
+      if (data.state) {
+        setHttpSyncActive(true);
+        applyIncomingState(data.state);
+      }
+    } catch {
+      // Silent retry on next poll tick
+    }
+  }, [applyIncomingState, clientId]);
+
+  const connectToServerRoom = useCallback(
+    (roomCode: string, hostSecret = '') => {
+      cleanupNetwork();
+      setTransportKind('server');
+      activeRoomRef.current = { code: roomCode, hostSecret, transport: 'server' };
+
+      // Immediate HTTP fetch so state loads right away even if WS takes a moment or fails
+      void syncRoomStateViaHttp();
+
+      // Start HTTP fallback poll (paused automatically when WS is healthy)
+      pollTimerRef.current = window.setInterval(() => {
+        if (!wsRef.current || wsRef.current.readyState !== WebSocket.OPEN) {
+          void syncRoomStateViaHttp();
+        }
+      }, 900);
+
+      const openSocket = () => {
+        const currentActive = activeRoomRef.current;
+        if (!currentActive || currentActive.code !== roomCode || currentActive.transport !== 'server') {
+          return;
+        }
+
+        if (wsRef.current) {
+          const prev = wsRef.current;
+          wsRef.current = null;
+          prev.onopen = null;
+          prev.onmessage = null;
+          prev.onclose = null;
+          prev.onerror = null;
+          prev.close();
+        }
+
+        const ws = new WebSocket(getWebSocketUrl());
+        wsRef.current = ws;
+
+        ws.onopen = () => {
+          if (wsRef.current !== ws) return;
+          setWsConnected(true);
+          setIsJoining(false);
+          setErrorMsg('');
+          ws.send(
+            JSON.stringify({
+              type: 'room:join',
+              roomCode,
+              clientId,
+              hostSecret,
+            })
+          );
+        };
+
+        ws.onmessage = (event) => {
+          if (wsRef.current !== ws) return;
+          try {
+            const data = JSON.parse(String(event.data)) as
+              | RoomStatePayload
+              | { type: 'room:error'; message: string }
+              | { type: 'room:pong'; serverTimeMs: number };
+
+            if (data.type === 'room:error') {
+              setErrorMsg(data.message);
+              setIsJoining(false);
+              return;
+            }
+
+            if (data.type === 'room:state') {
+              applyIncomingState(data);
+            }
+          } catch {
+            // Ignore malformed frame
+          }
+        };
+
+        ws.onclose = () => {
+          if (wsRef.current !== ws) return;
+          wsRef.current = null;
+          setWsConnected(false);
+          if (activeRoomRef.current?.code === roomCode) {
+            reconnectTimerRef.current = window.setTimeout(() => {
+              openSocket();
+            }, 2500);
+          }
+        };
+
+        ws.onerror = () => {
+          if (wsRef.current !== ws) return;
+          setWsConnected(false);
+        };
+      };
+
+      openSocket();
+    },
+    [applyIncomingState, cleanupNetwork, clientId, syncRoomStateViaHttp]
+  );
+
+  const connectToP2PRoom = useCallback(
+    (roomCode: string, role: 'host' | 'guest', hostSecret = '') => {
+      cleanupNetwork();
+      setTransportKind('p2p');
+      activeRoomRef.current = { code: roomCode, hostSecret, transport: 'p2p' };
+
+      if (role === 'host') {
+        p2pRef.current = startP2PHostRoom(roomCode, clientId, hostSecret, {
+          onState: applyIncomingState,
+          onConnectionChange: setP2pConnected,
+          onError: setErrorMsg,
+        });
+      } else {
+        p2pRef.current = connectP2PGuestRoom(roomCode, clientId, {
+          onState: applyIncomingState,
+          onConnectionChange: setP2pConnected,
+          onError: (msg) => {
+            setErrorMsg(msg);
+            setIsJoining(false);
+          },
+        });
+      }
+    },
+    [applyIncomingState, cleanupNetwork, clientId]
   );
 
   // Auto-join from QR Code ?sala=XXXXXX on mount
   useEffect(() => {
-    if (isOfflineFile) return;
     const params = new URLSearchParams(window.location.search);
     const codeFromUrl = params.get('sala')?.trim();
+    const forceP2p = params.get('p2p') === '1' || !window.location.protocol.startsWith('http');
+
     if (codeFromUrl && /^\d{6}$/.test(codeFromUrl)) {
       setJoinCodeInput(codeFromUrl);
-      const savedHostSecret = window.localStorage.getItem(`kahoot_host_${codeFromUrl}`) ?? '';
+      const savedHostSecret = getTabHostSecret(codeFromUrl);
       setIsJoining(true);
-      connectToRoomSocket(codeFromUrl, savedHostSecret);
+
+      if (forceP2p) {
+        if (savedHostSecret) {
+          connectToP2PRoom(codeFromUrl, 'host', savedHostSecret);
+        } else {
+          connectToP2PRoom(codeFromUrl, 'guest');
+        }
+      } else {
+        // Probe server API first; fallback to P2P if static hosting (e.g. GitHub Pages)
+        fetch(`/api/rooms/${codeFromUrl}`)
+          .then((res) => {
+            if (res.ok) {
+              connectToServerRoom(codeFromUrl, savedHostSecret);
+            } else if (res.status === 405 || res.status === 404) {
+              // Check if /api/rooms itself exists or if it's static hosting
+              if (res.headers.get('x-powered-by')?.toLowerCase().includes('express')) {
+                setErrorMsg('Sala não encontrada. Confira o código com a Equipe 6 (Mestre da Sala).');
+                setIsJoining(false);
+              } else {
+                connectToP2PRoom(codeFromUrl, savedHostSecret ? 'host' : 'guest', savedHostSecret);
+              }
+            } else {
+              connectToP2PRoom(codeFromUrl, savedHostSecret ? 'host' : 'guest', savedHostSecret);
+            }
+          })
+          .catch(() => {
+            connectToP2PRoom(codeFromUrl, savedHostSecret ? 'host' : 'guest', savedHostSecret);
+          });
+      }
+
       const quizEl = document.getElementById('quiz');
       if (quizEl) {
         quizEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -246,20 +403,14 @@ export function KahootMultiplayerQuiz() {
     }
 
     return () => {
-      activeRoomRef.current = null;
-      if (reconnectTimerRef.current) {
-        window.clearTimeout(reconnectTimerRef.current);
-      }
-      if (wsRef.current) {
-        wsRef.current.close();
-      }
+      cleanupNetwork();
     };
-  }, [connectToRoomSocket, isOfflineFile]);
+  }, [cleanupNetwork, connectToP2PRoom, connectToServerRoom]);
 
-  // Generate QR Code whenever roomState.roomCode changes
+  // Generate QR Code whenever roomState.roomCode or transport changes
   const joinUrl = useMemo(
-    () => (roomState?.roomCode ? getRoomJoinUrl(roomState.roomCode) : ''),
-    [roomState?.roomCode]
+    () => (roomState?.roomCode ? getRoomJoinUrl(roomState.roomCode, transportKind) : ''),
+    [roomState?.roomCode, transportKind]
   );
 
   useEffect(() => {
@@ -305,39 +456,58 @@ export function KahootMultiplayerQuiz() {
   }, [roomState]);
 
   const handleCreateRoom = async () => {
-    if (isOfflineFile) return;
     setIsCreating(true);
     setErrorMsg('');
-    try {
-      const res = await fetch('/api/rooms', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ clientId }),
-      });
-      if (!res.ok) {
-        throw new Error('Não foi possível criar a sala no servidor.');
-      }
-      const data = (await res.json()) as {
-        roomCode: string;
-        hostSecret: string;
-        state: RoomStatePayload;
-      };
 
-      window.localStorage.setItem(`kahoot_host_${data.roomCode}`, data.hostSecret);
+    const canUseHttpServer =
+      typeof window !== 'undefined' && window.location.protocol.startsWith('http');
+
+    if (canUseHttpServer) {
+      try {
+        const res = await fetch('/api/rooms', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ clientId }),
+        });
+
+        const contentType = res.headers.get('content-type') ?? '';
+        if (res.ok && contentType.includes('application/json')) {
+          const data = (await res.json()) as {
+            roomCode: string;
+            hostSecret: string;
+            state: RoomStatePayload;
+          };
+
+          saveTabHostSecret(data.roomCode, data.hostSecret);
+          const nextUrl = new URL(window.location.href);
+          nextUrl.searchParams.set('sala', data.roomCode);
+          nextUrl.searchParams.delete('p2p');
+          nextUrl.hash = 'quiz';
+          window.history.replaceState({}, '', nextUrl.toString());
+
+          applyIncomingState(data.state);
+          connectToServerRoom(data.roomCode, data.hostSecret);
+          setIsCreating(false);
+          return;
+        }
+      } catch {
+        // Fall through to P2P mode on static hosting
+      }
+    }
+
+    // Fallback for static hosting (GitHub Pages) or file://
+    const roomCode = generateSixDigitCode();
+    const hostSecret = generateRandomSecret();
+    saveTabHostSecret(roomCode, hostSecret);
+    if (window.location.protocol.startsWith('http')) {
       const nextUrl = new URL(window.location.href);
-      nextUrl.searchParams.set('sala', data.roomCode);
+      nextUrl.searchParams.set('sala', roomCode);
+      nextUrl.searchParams.set('p2p', '1');
       nextUrl.hash = 'quiz';
       window.history.replaceState({}, '', nextUrl.toString());
-
-      setRoomState(data.state);
-      connectToRoomSocket(data.roomCode, data.hostSecret);
-    } catch (err) {
-      setErrorMsg(
-        err instanceof Error ? err.message : 'Erro ao conectar com o servidor multiplayer.'
-      );
-    } finally {
-      setIsCreating(false);
     }
+    connectToP2PRoom(roomCode, 'host', hostSecret);
+    setIsCreating(false);
   };
 
   const handleJoinByCode = async (e: React.FormEvent) => {
@@ -350,43 +520,52 @@ export function KahootMultiplayerQuiz() {
 
     setIsJoining(true);
     setErrorMsg('');
-    try {
-      const res = await fetch(`/api/rooms/${code}`);
-      if (!res.ok) {
-        const errData = (await res.json().catch(() => ({}))) as { error?: string };
-        setErrorMsg(errData.error ?? 'Sala não encontrada.');
-        setIsJoining(false);
-        return;
-      }
+    const savedHostSecret = getTabHostSecret(code);
 
-      const savedHostSecret = window.localStorage.getItem(`kahoot_host_${code}`) ?? '';
+    if (window.location.protocol.startsWith('http')) {
+      try {
+        const res = await fetch(`/api/rooms/${code}`);
+        const contentType = res.headers.get('content-type') ?? '';
+        if (res.ok && contentType.includes('application/json')) {
+          const nextUrl = new URL(window.location.href);
+          nextUrl.searchParams.set('sala', code);
+          nextUrl.searchParams.delete('p2p');
+          nextUrl.hash = 'quiz';
+          window.history.replaceState({}, '', nextUrl.toString());
+
+          connectToServerRoom(code, savedHostSecret);
+          return;
+        }
+        if (res.status === 404 && contentType.includes('application/json')) {
+          const errData = (await res.json().catch(() => ({}))) as { error?: string };
+          setErrorMsg(errData.error ?? 'Sala não encontrada.');
+          setIsJoining(false);
+          return;
+        }
+      } catch {
+        // Static host fallback below
+      }
+    }
+
+    if (window.location.protocol.startsWith('http')) {
       const nextUrl = new URL(window.location.href);
       nextUrl.searchParams.set('sala', code);
+      nextUrl.searchParams.set('p2p', '1');
       nextUrl.hash = 'quiz';
       window.history.replaceState({}, '', nextUrl.toString());
-
-      connectToRoomSocket(code, savedHostSecret);
-    } catch {
-      setErrorMsg('Não foi possível conectar ao servidor da sala.');
-      setIsJoining(false);
     }
+    connectToP2PRoom(code, savedHostSecret ? 'host' : 'guest', savedHostSecret);
   };
 
   const handleLeaveRoom = () => {
-    activeRoomRef.current = null;
-    if (reconnectTimerRef.current) {
-      window.clearTimeout(reconnectTimerRef.current);
-      reconnectTimerRef.current = null;
+    cleanupNetwork();
+    if (window.location.protocol.startsWith('http')) {
+      const nextUrl = new URL(window.location.href);
+      nextUrl.searchParams.delete('sala');
+      nextUrl.searchParams.delete('p2p');
+      window.history.replaceState({}, '', nextUrl.toString());
     }
-    if (wsRef.current) {
-      wsRef.current.close();
-      wsRef.current = null;
-    }
-    const nextUrl = new URL(window.location.href);
-    nextUrl.searchParams.delete('sala');
-    window.history.replaceState({}, '', nextUrl.toString());
     setRoomState(null);
-    setWsConnected(false);
     setErrorMsg('');
   };
 
@@ -400,26 +579,6 @@ export function KahootMultiplayerQuiz() {
       setCopiedLink(false);
     }
   };
-
-  if (isOfflineFile) {
-    return (
-      <div className="rounded-2xl border border-slate-200 bg-white p-6 sm:p-8">
-        <div className="flex items-start gap-3">
-          <WifiOff className="mt-0.5 h-5 w-5 shrink-0 text-amber-600" aria-hidden="true" />
-          <div>
-            <h3 className="text-base font-semibold text-slate-900">
-              Modo Sala ao Vivo requer conexão com o servidor
-            </h3>
-            <p className="mt-1 text-sm leading-relaxed text-slate-600">
-              Você está abrindo o arquivo HTML localmente no computador. Para hospedar uma sala via
-              QR Code estilo Kahoot em tempo real, abra o aplicativo pela URL online ou use a aba{' '}
-              <strong className="font-semibold text-slate-900">Modo Local (1 Tela)</strong> acima.
-            </p>
-          </div>
-        </div>
-      </div>
-    );
-  }
 
   // ENTRY SCREEN (Create Host Room as Equipe 6 OR Join Room via Code)
   if (!roomState) {
@@ -451,7 +610,7 @@ export function KahootMultiplayerQuiz() {
               </li>
               <li className="flex items-center gap-2">
                 <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" aria-hidden="true" />
-                <span>Escolha de equipe sincronizada em tempo real entre todos os celulares</span>
+                <span>Escolha de equipe sincronizada em tempo real entre todos os dispositivos</span>
               </li>
               <li className="flex items-center gap-2">
                 <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" aria-hidden="true" />
@@ -530,6 +689,19 @@ export function KahootMultiplayerQuiz() {
     );
   }
 
+  const isRealtimeHealthy =
+    transportKind === 'server' ? wsConnected || httpSyncActive : p2pConnected;
+  const connectionLabel =
+    transportKind === 'server'
+      ? wsConnected
+        ? 'Conectado em tempo real (WebSocket)'
+        : httpSyncActive
+          ? 'Conectado em tempo real (HTTPS)'
+          : 'Reconectando ao servidor...'
+      : p2pConnected
+        ? 'Sala P2P conectada em tempo real'
+        : 'Aguardando rede P2P / navegador';
+
   const myTeam = roomState.teamsInOrder.find((t) => t.id === roomState.myTeamId) ?? null;
   const currentAxisInfo = QUIZ_AXES.find((a) => a.id === roomState.currentQuestion?.axis);
   const myCanAnswer =
@@ -603,12 +775,12 @@ export function KahootMultiplayerQuiz() {
       <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-slate-200 bg-white px-5 py-3.5">
         <div className="flex flex-wrap items-center gap-3 text-xs">
           <span className="inline-flex items-center gap-1.5 font-semibold text-slate-900">
-            {wsConnected ? (
+            {isRealtimeHealthy ? (
               <Wifi className="h-4 w-4 text-emerald-600" aria-hidden="true" />
             ) : (
               <WifiOff className="h-4 w-4 text-amber-600" aria-hidden="true" />
             )}
-            <span>{wsConnected ? 'Conectado em tempo real' : 'Reconectando...'}</span>
+            <span>{connectionLabel}</span>
           </span>
           <span aria-hidden="true">·</span>
           <span className="font-mono font-semibold text-slate-900 tabular-nums">
@@ -628,7 +800,7 @@ export function KahootMultiplayerQuiz() {
           {roomState.isHost && roomState.phase !== 'lobby' && (
             <button
               type="button"
-              onClick={() => sendWs({ type: 'host:reset_room' })}
+              onClick={() => void sendAction({ type: 'host:reset_room' })}
               className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 whitespace-nowrap shrink-0"
             >
               <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
@@ -645,6 +817,23 @@ export function KahootMultiplayerQuiz() {
           </button>
         </div>
       </div>
+
+      {isPrivateDevPreview && roomState.isHost && (
+        <div className="flex items-start gap-3 rounded-xl border border-amber-200 bg-amber-50/70 px-4 py-3 text-xs text-amber-900">
+          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-700" aria-hidden="true" />
+          <div>
+            <p className="font-semibold">
+              Aviso do ambiente de preview privado (ais-dev):
+            </p>
+            <p className="mt-0.5 leading-relaxed text-amber-800">
+              Para outras pessoas entrarem pelo celular via QR Code sem exigir sua conta Google,
+              publique/compartilhe o app no botão Compartilhar do AI Studio ou abra pelo seu link
+              público (GitHub Pages). Para testar agora mesmo no seu navegador, clique em{' '}
+              <strong className="font-semibold">Testar em nova aba</strong> no card do QR Code.
+            </p>
+          </div>
+        </div>
+      )}
 
       {errorMsg && (
         <div
@@ -742,13 +931,12 @@ export function KahootMultiplayerQuiz() {
                       </span>
                     </div>
 
-                    {/* Player selection button OR Host kick/release button */}
                     {!roomState.isHost && !team.isHostTeam && (
                       <button
                         type="button"
                         disabled={!canSelect}
                         onClick={() =>
-                          sendWs({
+                          void sendAction({
                             type: team.claimedByMe ? 'player:leave_team' : 'player:select_team',
                             teamId: team.id,
                           })
@@ -772,7 +960,7 @@ export function KahootMultiplayerQuiz() {
                     {roomState.isHost && !team.isHostTeam && team.claimed && (
                       <button
                         type="button"
-                        onClick={() => sendWs({ type: 'host:free_team', teamId: team.id })}
+                        onClick={() => void sendAction({ type: 'host:free_team', teamId: team.id })}
                         className="min-h-[34px] w-full rounded-lg border border-slate-200 bg-white px-3 py-1 text-[11px] font-semibold text-slate-600 hover:bg-slate-50"
                       >
                         Liberar vaga da equipe
@@ -818,23 +1006,37 @@ export function KahootMultiplayerQuiz() {
                   )}
                 </div>
 
-                <button
-                  type="button"
-                  onClick={handleCopyRoomLink}
-                  className="mt-4 inline-flex min-h-[38px] items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100 whitespace-nowrap shrink-0"
-                >
-                  {copiedLink ? (
-                    <>
-                      <Check className="h-3.5 w-3.5 text-emerald-600" aria-hidden="true" />
-                      <span>Link da sala copiado</span>
-                    </>
-                  ) : (
-                    <>
-                      <Copy className="h-3.5 w-3.5" aria-hidden="true" />
-                      <span>Copiar link da sala</span>
-                    </>
+                <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
+                  <button
+                    type="button"
+                    onClick={handleCopyRoomLink}
+                    className="inline-flex min-h-[38px] items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100 whitespace-nowrap shrink-0"
+                  >
+                    {copiedLink ? (
+                      <>
+                        <Check className="h-3.5 w-3.5 text-emerald-600" aria-hidden="true" />
+                        <span>Link copiado</span>
+                      </>
+                    ) : (
+                      <>
+                        <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span>Copiar link da sala</span>
+                      </>
+                    )}
+                  </button>
+
+                  {joinUrl.startsWith('http') && (
+                    <a
+                      href={joinUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 whitespace-nowrap shrink-0"
+                    >
+                      <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>Testar em nova aba</span>
+                    </a>
                   )}
-                </button>
+                </div>
               </div>
             </div>
 
@@ -858,7 +1060,7 @@ export function KahootMultiplayerQuiz() {
                             key={cnt}
                             type="button"
                             onClick={() =>
-                              sendWs({
+                              void sendAction({
                                 type: 'host:update_settings',
                                 settings: { questionCount: cnt },
                               })
@@ -883,7 +1085,7 @@ export function KahootMultiplayerQuiz() {
                             key={sec}
                             type="button"
                             onClick={() =>
-                              sendWs({
+                              void sendAction({
                                 type: 'host:update_settings',
                                 settings: { roundSeconds: sec },
                               })
@@ -906,7 +1108,7 @@ export function KahootMultiplayerQuiz() {
                         <button
                           type="button"
                           onClick={() =>
-                            sendWs({
+                            void sendAction({
                               type: 'host:update_settings',
                               settings: { scoringMode: 'kahoot' },
                             })
@@ -922,7 +1124,7 @@ export function KahootMultiplayerQuiz() {
                         <button
                           type="button"
                           onClick={() =>
-                            sendWs({
+                            void sendAction({
                               type: 'host:update_settings',
                               settings: { scoringMode: 'fixed10' },
                             })
@@ -941,7 +1143,7 @@ export function KahootMultiplayerQuiz() {
                     <button
                       type="button"
                       onClick={() =>
-                        sendWs({
+                        void sendAction({
                           type: 'host:update_settings',
                           settings: { hostParticipates: !roomState.settings.hostParticipates },
                         })
@@ -959,7 +1161,7 @@ export function KahootMultiplayerQuiz() {
 
                   <button
                     type="button"
-                    onClick={() => sendWs({ type: 'host:start_game' })}
+                    onClick={() => void sendAction({ type: 'host:start_game' })}
                     className="mt-6 flex min-h-[46px] w-full items-center justify-center gap-2 rounded-lg bg-sky-600 px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-sky-700 whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-600"
                   >
                     <Play className="h-4 w-4" aria-hidden="true" />
@@ -1051,7 +1253,9 @@ export function KahootMultiplayerQuiz() {
                         <button
                           key={t.id}
                           type="button"
-                          onClick={() => sendWs({ type: 'player:select_team', teamId: t.id })}
+                          onClick={() =>
+                            void sendAction({ type: 'player:select_team', teamId: t.id })
+                          }
                           className="min-h-[38px] rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-left text-xs font-semibold text-slate-800 hover:border-sky-500"
                         >
                           {t.name}
@@ -1083,7 +1287,9 @@ export function KahootMultiplayerQuiz() {
                       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                         <button
                           type="button"
-                          onClick={() => sendWs({ type: 'player:submit_answer', choice: true })}
+                          onClick={() =>
+                            void sendAction({ type: 'player:submit_answer', choice: true })
+                          }
                           className="flex min-h-[76px] items-center justify-center gap-3 rounded-xl border border-emerald-300 bg-emerald-50/70 p-4 text-base font-bold text-emerald-900 transition-colors hover:bg-emerald-600 hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-600"
                         >
                           <CheckCircle2 className="h-6 w-6 shrink-0" aria-hidden="true" />
@@ -1092,7 +1298,9 @@ export function KahootMultiplayerQuiz() {
 
                         <button
                           type="button"
-                          onClick={() => sendWs({ type: 'player:submit_answer', choice: false })}
+                          onClick={() =>
+                            void sendAction({ type: 'player:submit_answer', choice: false })
+                          }
                           className="flex min-h-[76px] items-center justify-center gap-3 rounded-xl border border-red-300 bg-red-50/70 p-4 text-base font-bold text-red-900 transition-colors hover:bg-red-600 hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-600"
                         >
                           <XCircle className="h-6 w-6 shrink-0" aria-hidden="true" />
@@ -1163,7 +1371,7 @@ export function KahootMultiplayerQuiz() {
                   roomState.phase === 'question' ? (
                     <button
                       type="button"
-                      onClick={() => sendWs({ type: 'host:reveal_round' })}
+                      onClick={() => void sendAction({ type: 'host:reveal_round' })}
                       className="inline-flex min-h-[42px] items-center gap-2 rounded-lg bg-slate-900 px-5 py-2 text-xs font-semibold text-white hover:bg-slate-800 whitespace-nowrap shrink-0"
                     >
                       <span>Revelar gabarito agora</span>
@@ -1171,7 +1379,7 @@ export function KahootMultiplayerQuiz() {
                   ) : (
                     <button
                       type="button"
-                      onClick={() => sendWs({ type: 'host:next_round' })}
+                      onClick={() => void sendAction({ type: 'host:next_round' })}
                       className="inline-flex min-h-[42px] items-center gap-2 rounded-lg bg-sky-600 px-5 py-2 text-xs font-semibold text-white hover:bg-sky-700 whitespace-nowrap shrink-0"
                     >
                       <span>
@@ -1242,7 +1450,7 @@ export function KahootMultiplayerQuiz() {
                       onClick={() => {
                         const val = Number(tiebreakerInput.replace(',', '.'));
                         if (!Number.isNaN(val)) {
-                          sendWs({ type: 'player:submit_tiebreaker', value: val });
+                          void sendAction({ type: 'player:submit_tiebreaker', value: val });
                         }
                       }}
                       className="min-h-[40px] rounded-lg bg-sky-600 px-4 py-2 text-xs font-semibold text-white hover:bg-sky-700 whitespace-nowrap shrink-0"
@@ -1316,7 +1524,7 @@ export function KahootMultiplayerQuiz() {
                           onClick={() => {
                             const num = Number((hostTiebreakerInputs[teamId] ?? '').replace(',', '.'));
                             if (!Number.isNaN(num)) {
-                              sendWs({
+                              void sendAction({
                                 type: 'host:submit_tiebreaker_for_team',
                                 teamId,
                                 value: num,
@@ -1352,7 +1560,7 @@ export function KahootMultiplayerQuiz() {
                   <button
                     type="button"
                     disabled={roomState.tiebreaker.submittedTeamIds.length < 2}
-                    onClick={() => sendWs({ type: 'host:reveal_tiebreaker' })}
+                    onClick={() => void sendAction({ type: 'host:reveal_tiebreaker' })}
                     className="min-h-[42px] rounded-lg bg-slate-900 px-5 py-2 text-xs font-semibold text-white hover:bg-slate-800 disabled:bg-slate-200 disabled:text-slate-500"
                   >
                     Revelar valor oficial e desempatar
@@ -1360,7 +1568,7 @@ export function KahootMultiplayerQuiz() {
                 ) : (
                   <button
                     type="button"
-                    onClick={() => sendWs({ type: 'host:finish_tiebreaker' })}
+                    onClick={() => void sendAction({ type: 'host:finish_tiebreaker' })}
                     className="min-h-[42px] rounded-lg bg-sky-600 px-5 py-2 text-xs font-semibold text-white hover:bg-sky-700"
                   >
                     Ver classificação final
@@ -1399,7 +1607,7 @@ export function KahootMultiplayerQuiz() {
                 <button
                   type="button"
                   onClick={() =>
-                    sendWs({
+                    void sendAction({
                       type: 'host:start_tiebreaker',
                       targetTeamIds: roomState.tiedGroups[0].teamIds,
                     })
@@ -1428,7 +1636,7 @@ export function KahootMultiplayerQuiz() {
             {roomState.isHost && (
               <button
                 type="button"
-                onClick={() => sendWs({ type: 'host:reset_room' })}
+                onClick={() => void sendAction({ type: 'host:reset_room' })}
                 className="inline-flex min-h-[42px] items-center gap-2 rounded-lg bg-sky-600 px-5 py-2 text-xs font-semibold text-white hover:bg-sky-700 whitespace-nowrap shrink-0"
               >
                 <RotateCcw className="h-4 w-4" aria-hidden="true" />
