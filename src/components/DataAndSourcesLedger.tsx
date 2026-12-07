@@ -62,8 +62,8 @@ export function DataAndSourcesLedger() {
                 <th className="px-6 py-3.5">Quarteirização Logística (4PL)</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100 text-slate-700 dark:divide-slate-800 dark:text-slate-300">
-              <tr>
+            <tbody className="spotlight-group divide-y divide-slate-100 text-slate-700 dark:divide-slate-800 dark:text-slate-300">
+              <tr className="spotlight-item">
                 <td className="px-6 py-4 font-semibold text-slate-900 dark:text-slate-100">
                   Papel principal
                 </td>
@@ -72,21 +72,21 @@ export function DataAndSourcesLedger() {
                   Gestão, planejamento, auditoria e integração estratégica da rede.
                 </td>
               </tr>
-              <tr>
+              <tr className="spotlight-item">
                 <td className="px-6 py-4 font-semibold text-slate-900 dark:text-slate-100">
                   Ativos físicos
                 </td>
                 <td className="px-6 py-4">Detém frotas, centros de distribuição e WMS/TMS próprios.</td>
                 <td className="px-6 py-4">Modelo asset-light; foco em Torre de Controle, BI e software.</td>
               </tr>
-              <tr>
+              <tr className="spotlight-item">
                 <td className="px-6 py-4 font-semibold text-slate-900 dark:text-slate-100">
                   Relação contratual
                 </td>
                 <td className="px-6 py-4">Trilateral (Tomadora, Prestadora 3PL e Trabalhador).</td>
                 <td className="px-6 py-4">Ponto único de contato (4PL coordena múltiplos 3PLs e 2PLs).</td>
               </tr>
-              <tr>
+              <tr className="spotlight-item">
                 <td className="px-6 py-4 font-semibold text-slate-900 dark:text-slate-100">
                   Risco predominante
                 </td>
@@ -116,9 +116,9 @@ export function DataAndSourcesLedger() {
             </h3>
           </div>
 
-          <div className="mt-5 divide-y divide-slate-100 dark:divide-slate-800">
+          <div className="spotlight-group mt-5 divide-y divide-slate-100 dark:divide-slate-800">
             {LEGAL_MILESTONES.map((milestone) => (
-              <div key={milestone.title} className="py-4 first:pt-0 last:pb-0">
+              <div key={milestone.title} className="spotlight-item py-4 first:pt-0 last:pb-0">
                 <div className="flex flex-wrap items-baseline justify-between gap-2">
                   <h4 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
                     {milestone.title}
@@ -154,44 +154,48 @@ export function DataAndSourcesLedger() {
               </h3>
             </div>
 
-            <div className="mt-4 rounded-xl border border-slate-200 bg-slate-50 p-4 dark:border-slate-800 dark:bg-slate-800/60">
-              <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
-                Arquivo de referência indicado
-              </p>
-              <p className="mt-1 text-sm font-semibold text-slate-900 dark:text-slate-100">
-                {WPS_PRESENTATION_TITLE}
-              </p>
-              <p className="mt-2 text-xs leading-relaxed text-slate-600 dark:text-slate-300">
-                O arquivo hospedado no WPS Docs exibe seus slides apenas dentro do visualizador da
-                plataforma. Este quiz cobre integralmente o escopo temático do título (terceirização
-                3PL e quarteirização 4PL na logística) combinado a dados públicos verificados.
-              </p>
-              <a
-                href={WPS_PRESENTATION_URL}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="mt-3 inline-flex items-center gap-1.5 text-xs font-semibold text-sky-700 hover:text-sky-800 hover:underline dark:text-sky-400 dark:hover:text-sky-300"
-              >
-                <span>Abrir apresentação original no WPS</span>
-                <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
-              </a>
-            </div>
-
-            <div className="mt-5 space-y-3 text-xs leading-relaxed text-slate-600 dark:text-slate-300">
-              <p className="font-semibold text-slate-900 dark:text-slate-100">
-                Fontes verificadas utilizadas nas questões:
-              </p>
-              {VERIFIED_STATS.map((stat) => (
-                <div
-                  key={stat.id}
-                  className="flex items-baseline justify-between gap-3 border-b border-slate-100 pb-2 last:border-b-0 last:pb-0 dark:border-slate-800"
+            <div className="spotlight-group mt-4 space-y-5">
+              <div className="spotlight-item rounded-xl border border-slate-200 bg-slate-50 p-4 dark:border-slate-800 dark:bg-slate-800/60">
+                <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
+                  Arquivo de referência indicado
+                </p>
+                <p className="mt-1 text-sm font-semibold text-slate-900 dark:text-slate-100">
+                  {WPS_PRESENTATION_TITLE}
+                </p>
+                <p className="mt-2 text-xs leading-relaxed text-slate-600 dark:text-slate-300">
+                  O arquivo hospedado no WPS Docs exibe seus slides apenas dentro do visualizador da
+                  plataforma. Este quiz cobre integralmente o escopo temático do título (terceirização
+                  3PL e quarteirização 4PL na logística) combinado a dados públicos verificados.
+                </p>
+                <a
+                  href={WPS_PRESENTATION_URL}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="mt-3 inline-flex items-center gap-1.5 text-xs font-semibold text-sky-700 hover:text-sky-800 hover:underline dark:text-sky-400 dark:hover:text-sky-300"
                 >
-                  <span className="text-slate-700 dark:text-slate-300">{stat.label}</span>
-                  <span className="shrink-0 font-mono font-semibold text-slate-900 tabular-nums dark:text-slate-100">
-                    {stat.metric} · {stat.source}
-                  </span>
+                  <span>Abrir apresentação original no WPS</span>
+                  <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+                </a>
+              </div>
+
+              <div className="spotlight-item">
+                <div className="spotlight-group space-y-3 text-xs leading-relaxed text-slate-600 dark:text-slate-300">
+                  <p className="font-semibold text-slate-900 dark:text-slate-100">
+                    Fontes verificadas utilizadas nas questões:
+                  </p>
+                  {VERIFIED_STATS.map((stat) => (
+                    <div
+                      key={stat.id}
+                      className="spotlight-item flex items-baseline justify-between gap-3 border-b border-slate-100 pb-2 last:border-b-0 last:pb-0 dark:border-slate-800"
+                    >
+                      <span className="text-slate-700 dark:text-slate-300">{stat.label}</span>
+                      <span className="shrink-0 font-mono font-semibold text-slate-900 tabular-nums dark:text-slate-100">
+                        {stat.metric} · {stat.source}
+                      </span>
+                    </div>
+                  ))}
                 </div>
-              ))}
+              </div>
             </div>
           </div>
 

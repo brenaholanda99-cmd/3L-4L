@@ -137,13 +137,16 @@ export function SupplyChainSimulator({ onStartTrackQuiz }: SupplyChainSimulatorP
                 </span>
               </div>
 
-              <div className="flex flex-col gap-3">
+              <div className="spotlight-group flex flex-col gap-3">
                 {activeModel.flowSteps.map((step, index) => {
                   const IconComponent = getActorIcon(index, selectedTier);
                   const isHighlighted = Boolean(step.highlight);
 
                   return (
-                    <div key={`${activeModel.id}-${step.actor}`} className="flex flex-col gap-2">
+                    <div
+                      key={`${activeModel.id}-${step.actor}`}
+                      className="spotlight-item flex flex-col gap-2"
+                    >
                       <div
                         className={`flex items-center justify-between gap-4 rounded-xl border px-4 py-3.5 transition-colors duration-150 ${
                           isHighlighted
@@ -232,8 +235,8 @@ export function SupplyChainSimulator({ onStartTrackQuiz }: SupplyChainSimulatorP
               Parâmetros comparativos usados na apresentação e na legislação brasileira.
             </p>
 
-            <dl className="mt-5 divide-y divide-slate-100 border-y border-slate-100 text-sm dark:divide-slate-800 dark:border-slate-800">
-              <div className="py-3">
+            <dl className="spotlight-group mt-5 divide-y divide-slate-100 border-y border-slate-100 text-sm dark:divide-slate-800 dark:border-slate-800">
+              <div className="spotlight-item py-3">
                 <dt className="text-xs font-medium text-slate-500 dark:text-slate-400">
                   Propriedade dos ativos
                 </dt>
@@ -241,7 +244,7 @@ export function SupplyChainSimulator({ onStartTrackQuiz }: SupplyChainSimulatorP
                   {activeModel.assetOwnership}
                 </dd>
               </div>
-              <div className="py-3">
+              <div className="spotlight-item py-3">
                 <dt className="text-xs font-medium text-slate-500 dark:text-slate-400">
                   Exigência de Capex
                 </dt>
@@ -249,7 +252,7 @@ export function SupplyChainSimulator({ onStartTrackQuiz }: SupplyChainSimulatorP
                   {activeModel.capexLevel}
                 </dd>
               </div>
-              <div className="py-3">
+              <div className="spotlight-item py-3">
                 <dt className="text-xs font-medium text-slate-500 dark:text-slate-400">
                   Controle operacional
                 </dt>
@@ -257,7 +260,7 @@ export function SupplyChainSimulator({ onStartTrackQuiz }: SupplyChainSimulatorP
                   {activeModel.operationalControl}
                 </dd>
               </div>
-              <div className="py-3">
+              <div className="spotlight-item py-3">
                 <dt className="text-xs font-medium text-slate-500 dark:text-slate-400">
                   Perfil jurídico-trabalhista
                 </dt>
@@ -267,8 +270,8 @@ export function SupplyChainSimulator({ onStartTrackQuiz }: SupplyChainSimulatorP
               </div>
             </dl>
 
-            <div className="mt-5 grid grid-cols-1 gap-4">
-              <div>
+            <div className="spotlight-group mt-5 grid grid-cols-1 gap-4">
+              <div className="spotlight-item">
                 <h4 className="flex items-center gap-1.5 text-xs font-semibold text-emerald-700 dark:text-emerald-400">
                   <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
                   <span>Principais ganhos</span>
@@ -286,7 +289,7 @@ export function SupplyChainSimulator({ onStartTrackQuiz }: SupplyChainSimulatorP
                 </ul>
               </div>
 
-              <div>
+              <div className="spotlight-item">
                 <h4 className="flex items-center gap-1.5 text-xs font-semibold text-amber-700 dark:text-amber-400">
                   <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
                   <span>Pontos de atenção</span>

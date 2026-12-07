@@ -198,28 +198,30 @@ export default function App() {
           className="spotlight-section border-b border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900"
           aria-labelledby="hero-heading"
         >
-          <div className="mx-auto max-w-[1200px] px-4 py-12 sm:px-6 lg:px-8 lg:py-16">
+          <div className="spotlight-cards mx-auto max-w-[1200px] px-4 py-12 sm:px-6 lg:px-8 lg:py-16">
             <div className="grid grid-cols-1 gap-10 lg:grid-cols-12 lg:items-stretch">
               {/* Hero Copy (6 cols) */}
-              <div data-reveal="" className="spotlight-dim flex flex-col justify-center lg:col-span-6">
-                <p className="text-xs font-medium tracking-wide text-sky-700 dark:text-sky-400">
-                  Terceirização (3PL) & Quarteirização (4PL) na Logística
-                </p>
-                <h1
-                  id="hero-heading"
-                  className="mt-3 text-3xl font-bold tracking-tight text-slate-900 sm:text-4xl lg:text-[2.75rem] lg:leading-[1.12] dark:text-slate-50"
-                  style={{ textWrap: 'balance' }}
-                >
-                  Domine os modelos logísticos, a legislação brasileira e os custos reais do setor
-                </h1>
-                <p className="mt-4 max-w-xl text-base leading-relaxed text-slate-600 dark:text-slate-300">
-                  Explore o simulador interativo de cadeias 1PL a 5PL e responda a 16 questões
-                  comentadas baseadas na apresentação{' '}
-                  <span className="font-medium text-slate-800 dark:text-slate-100">
-                    Terceirização e Quarteirização na Logística
-                  </span>{' '}
-                  e em levantamentos do ILOS, ABOL, CNI, DIEESE e STF.
-                </p>
+              <div data-reveal="" className="spotlight-card flex flex-col justify-center lg:col-span-6">
+                <div>
+                  <p className="text-xs font-medium tracking-wide text-sky-700 dark:text-sky-400">
+                    Terceirização (3PL) & Quarteirização (4PL) na Logística
+                  </p>
+                  <h1
+                    id="hero-heading"
+                    className="mt-3 text-3xl font-bold tracking-tight text-slate-900 sm:text-4xl lg:text-[2.75rem] lg:leading-[1.12] dark:text-slate-50"
+                    style={{ textWrap: 'balance' }}
+                  >
+                    Domine os modelos logísticos, a legislação brasileira e os custos reais do setor
+                  </h1>
+                  <p className="mt-4 max-w-xl text-base leading-relaxed text-slate-600 dark:text-slate-300">
+                    Explore o simulador interativo de cadeias 1PL a 5PL e responda a 16 questões
+                    comentadas baseadas na apresentação{' '}
+                    <span className="font-medium text-slate-800 dark:text-slate-100">
+                      Terceirização e Quarteirização na Logística
+                    </span>{' '}
+                    e em levantamentos do ILOS, ABOL, CNI, DIEESE e STF.
+                  </p>
+                </div>
 
                 <div className="spotlight-group mt-7 flex flex-wrap items-center gap-3">
                   <button
@@ -242,7 +244,7 @@ export default function App() {
               </div>
 
               {/* Hero Visual (6 cols) */}
-              <div data-reveal="" className="lg:col-span-6">
+              <div data-reveal="" className="spotlight-card lg:col-span-6">
                 <div className="relative h-full min-h-[260px] overflow-hidden rounded-2xl border border-slate-200 bg-slate-100 dark:border-slate-800 dark:bg-slate-800">
                   {!imageFailed ? (
                     <img
@@ -269,7 +271,7 @@ export default function App() {
             </div>
 
             {/* Full-Width 4-Column Verified KPI Strip */}
-            <div className="spotlight-cards mt-10 grid grid-cols-1 gap-4 border-t border-slate-200 pt-8 sm:grid-cols-2 lg:grid-cols-4 dark:border-slate-800">
+            <div className="mt-10 grid grid-cols-1 gap-4 border-t border-slate-200 pt-8 sm:grid-cols-2 lg:grid-cols-4 dark:border-slate-800">
               {VERIFIED_STATS.map((stat) => (
                 <div
                   key={stat.id}

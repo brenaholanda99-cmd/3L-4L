@@ -69,8 +69,6 @@
   .spotlight-item,
   .spotlight-card,
   .spotlight-dim {
-    filter: none !important;
-    opacity: 1 !important;
     transition: none !important;
   }
 }
@@ -97,41 +95,49 @@
 }
 
 /* Desktop Spotlight Hover Blur (non-quiz sections) */
-@media (hover: hover) and (pointer: fine) {
+@media (hover: hover), (any-hover: hover) {
   .spotlight-item:not([data-reveal-state='pending']),
   .spotlight-card:not([data-reveal-state='pending']),
-  .spotlight-dim:not([data-reveal-state='pending']) {
-    transition-property: color, background-color, border-color, text-decoration-color, transform, filter, opacity;
-    transition-duration: 200ms, 200ms, 200ms, 200ms, 180ms, 320ms, 320ms;
-    transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+  .spotlight-dim:not([data-reveal-state='pending']),
+  tr.spotlight-item > td {
+    transition-property: color, background-color, border-color, text-decoration-color, transform, filter, opacity !important;
+    transition-duration: 200ms, 200ms, 200ms, 200ms, 180ms, 280ms, 280ms !important;
+    transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1) !important;
   }
 
   .spotlight-header:has(.spotlight-item:hover)
     .spotlight-item:not(:hover):not(:focus-visible) {
-    filter: blur(1.75px);
-    opacity: 0.46;
-    transition-delay: 0ms;
+    filter: blur(2.4px) !important;
+    opacity: 0.42 !important;
+    transition-delay: 0ms !important;
   }
 
   .spotlight-group:has(> .spotlight-item:hover)
-    > .spotlight-item:not(:hover):not(:focus-visible) {
-    filter: blur(1.75px);
-    opacity: 0.5;
-    transition-delay: 0ms;
+    > .spotlight-item:not(:hover):not(:focus-visible):not(tr) {
+    filter: blur(2.2px) !important;
+    opacity: 0.44 !important;
+    transition-delay: 0ms !important;
+  }
+
+  .spotlight-group:has(> tr.spotlight-item:hover)
+    > tr.spotlight-item:not(:hover):not(:has(:focus-visible)) > td {
+    filter: blur(2.2px) !important;
+    opacity: 0.44 !important;
+    transition-delay: 0ms !important;
   }
 
   .spotlight-cards:has(.spotlight-card:hover)
-    .spotlight-card:not(:hover):not(:focus-within):not([data-reveal-state='pending']) {
-    filter: blur(2.5px);
-    opacity: 0.52;
-    transition-delay: 0ms;
+    .spotlight-card:not(:hover):not(:has(:focus-visible)):not([data-reveal-state='pending']) {
+    filter: blur(3px) !important;
+    opacity: 0.42 !important;
+    transition-delay: 0ms !important;
   }
 
   .spotlight-section:has(.spotlight-card:hover, .spotlight-item:hover)
     .spotlight-dim:not(:hover):not(:has(.spotlight-item:hover)):not([data-reveal-state='pending']) {
-    filter: blur(2px);
-    opacity: 0.58;
-    transition-delay: 0ms;
+    filter: blur(2.4px) !important;
+    opacity: 0.46 !important;
+    transition-delay: 0ms !important;
   }
 }
 
