@@ -177,21 +177,13 @@ export default function App() {
               )}
             </button>
 
-            {isQuizFocused ? (
+            {isQuizFocused && (
               <button
                 type="button"
                 onClick={() => setIsQuizFocused(false)}
                 className="inline-flex min-h-[40px] items-center justify-center rounded-lg border border-slate-200 bg-white px-4 py-2 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-50 whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
               >
                 Ver página completa
-              </button>
-            ) : (
-              <button
-                type="button"
-                onClick={() => scrollToQuiz('live_kahoot', 'all')}
-                className="inline-flex min-h-[40px] items-center justify-center rounded-lg bg-sky-600 px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-sky-700 whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-600"
-              >
-                Iniciar Quiz
               </button>
             )}
           </div>

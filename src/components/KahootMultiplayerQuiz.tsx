@@ -2113,15 +2113,16 @@ export function KahootMultiplayerQuiz({ onActiveGameChange }: KahootMultiplayerQ
           className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/65 p-4 backdrop-blur-xs dark:bg-slate-950/75"
           role="dialog"
           aria-modal="true"
+          aria-label={`QR Code e PIN ampliados da sala ${roomState.roomCode}`}
           onClick={() => setQrZoomOpen(false)}
         >
           <div
-            className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 text-center shadow-xl dark:border-slate-800 dark:bg-slate-900"
+            className="w-full max-w-lg rounded-2xl border border-slate-200 bg-white p-6 text-center shadow-xl sm:p-8 dark:border-slate-800 dark:bg-slate-900"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between border-b border-slate-100 pb-3 dark:border-slate-800">
-              <span className="font-mono text-sm font-bold text-slate-900 dark:text-slate-100">
-                Sala {roomState.roomCode}
+              <span className="text-xs font-semibold tracking-wide text-sky-700 dark:text-sky-400">
+                Projetor · Entrada na Sala ao Vivo
               </span>
               <button
                 type="button"
@@ -2132,17 +2133,27 @@ export function KahootMultiplayerQuiz({ onActiveGameChange }: KahootMultiplayerQ
                 <X className="h-4 w-4" aria-hidden="true" />
               </button>
             </div>
+
+            <div className="mt-5 rounded-xl border border-sky-200 bg-sky-50/70 px-5 py-4 dark:border-sky-800 dark:bg-sky-950/40">
+              <p className="text-xs font-semibold tracking-wide text-sky-700 dark:text-sky-400">
+                PIN da sala
+              </p>
+              <p className="mt-1 font-mono text-4xl font-bold leading-tight tracking-[0.18em] text-slate-900 tabular-nums sm:text-5xl dark:text-slate-50">
+                {roomState.roomCode}
+              </p>
+            </div>
+
             <div className="mt-5 flex justify-center">
               {qrDataUrl && (
                 <img
                   src={qrDataUrl}
                   alt={`QR Code da sala ${roomState.roomCode}`}
-                  className="h-72 w-72 rounded-xl border border-slate-200 bg-white p-2 dark:border-slate-700"
+                  className="h-72 w-72 rounded-xl border border-slate-200 bg-white p-3 sm:h-80 sm:w-80 dark:border-slate-700"
                 />
               )}
             </div>
             <p className="mt-3 text-xs text-slate-600 dark:text-slate-400">
-              Escaneie pelo celular para escolher sua equipe e entrar ao vivo.
+              Escaneie o QR Code ou digite o PIN ampliado acima para entrar ao vivo.
             </p>
           </div>
         </div>
