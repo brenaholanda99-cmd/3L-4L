@@ -81,7 +81,7 @@ export default function App() {
               onClick={() => scrollToQuiz('live_kahoot', 'all')}
               className="inline-flex min-h-[40px] items-center justify-center rounded-lg bg-sky-600 px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-sky-700 whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-600"
             >
-              Sala ao Vivo (Kahoot)
+              Iniciar Quiz
             </button>
           </div>
         </div>
@@ -123,7 +123,7 @@ export default function App() {
                     onClick={() => scrollToQuiz('live_kahoot', 'all')}
                     className="inline-flex min-h-[44px] items-center gap-2 rounded-lg bg-sky-600 px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-sky-700 whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-600"
                   >
-                    <span>Abrir sala multiplayer (8 equipes)</span>
+                    <span>Iniciar Quiz (8 equipes)</span>
                     <ArrowRight className="h-4 w-4" aria-hidden="true" />
                   </button>
 

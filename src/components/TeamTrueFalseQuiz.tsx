@@ -359,7 +359,7 @@ export function TeamTrueFalseQuiz({
             className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-lg bg-sky-600 px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-sky-700 whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-600"
           >
             <Play className="h-4 w-4" aria-hidden="true" />
-            <span>Iniciar Verdadeiro ou Falso</span>
+            <span>Iniciar Quiz</span>
           </button>
         </div>
 
@@ -514,6 +514,17 @@ export function TeamTrueFalseQuiz({
               Evita que as próximas equipes copiem a resposta no projetor.
             </p>
           </div>
+        </div>
+
+        <div className="mt-6 flex justify-end border-t border-slate-100 pt-5">
+          <button
+            type="button"
+            onClick={startMatch}
+            className="inline-flex min-h-[46px] items-center justify-center gap-2 rounded-lg bg-sky-600 px-6 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-sky-700 whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-600"
+          >
+            <Play className="h-4 w-4" aria-hidden="true" />
+            <span>Iniciar Quiz</span>
+          </button>
         </div>
 
         <QrCodeSetupCard url={qrUrl} onOpenProjector={onOpenQrModal} />

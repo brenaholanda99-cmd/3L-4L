@@ -797,6 +797,16 @@ export function KahootMultiplayerQuiz() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          {roomState.isHost && roomState.phase === 'lobby' && (
+            <button
+              type="button"
+              onClick={() => void sendAction({ type: 'host:start_game' })}
+              className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg bg-sky-600 px-4 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-sky-700 whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-600"
+            >
+              <Play className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Iniciar Quiz</span>
+            </button>
+          )}
           {roomState.isHost && roomState.phase !== 'lobby' && (
             <button
               type="button"
@@ -1165,7 +1175,7 @@ export function KahootMultiplayerQuiz() {
                     className="mt-6 flex min-h-[46px] w-full items-center justify-center gap-2 rounded-lg bg-sky-600 px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-sky-700 whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-600"
                   >
                     <Play className="h-4 w-4" aria-hidden="true" />
-                    <span>Iniciar Partida (Mestre da Sala)</span>
+                    <span>Iniciar Quiz (Mestre da Sala)</span>
                   </button>
                 </>
               ) : (
