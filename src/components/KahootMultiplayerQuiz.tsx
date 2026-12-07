@@ -25,12 +25,14 @@ import {
   XCircle,
 } from 'lucide-react';
 import { QUIZ_AXES } from '../data/logisticsData';
+import { playFeedbackSound, triggerAnswerFeedback } from '../utils/feedbackEffects';
 import type { RoomStatePayload } from '../utils/kahootRoomCore';
 import {
   connectP2PGuestRoom,
   startP2PHostRoom,
   type P2PRoomController,
 } from '../utils/p2pRoomEngine';
+import { TopThreePodium } from './TopThreePodium';
 
 type TransportKind = 'server' | 'p2p';
 
@@ -124,6 +126,7 @@ export function KahootMultiplayerQuiz() {
     transport: TransportKind;
   } | null>(null);
   const clockOffsetRef = useRef<number>(0);
+  const lastFeedbackKeyRef = useRef<string>('');
 
   const cleanupNetwork = useCallback(() => {
     activeRoomRef.current = null;
@@ -159,6 +162,45 @@ export function KahootMultiplayerQuiz() {
     setErrorMsg('');
     setIsJoining(false);
   }, []);
+
+  // Play sound + edge flash once per reveal or podium transition
+  useEffect(() => {
+    if (!roomState) {
+      lastFeedbackKeyRef.current = '';
+      return;
+    }
+
+    if (roomState.phase === 'lobby') {
+      lastFeedbackKeyRef.current = '';
+      return;
+    }
+
+    if (roomState.phase === 'reveal') {
+      const key = `${roomState.roomCode}:reveal:${roomState.roundIndex}`;
+      if (lastFeedbackKeyRef.current !== key) {
+        lastFeedbackKeyRef.current = key;
+        const myTeamEntry =
+          roomState.teamsInOrder.find((t) => t.id === roomState.myTeamId) ?? null;
+        const canParticipate =
+          Boolean(myTeamEntry) && (!myTeamEntry?.isHostTeam || roomState.settings.hostParticipates);
+        if (canParticipate && myTeamEntry) {
+          triggerAnswerFeedback(myTeamEntry.lastRoundCorrect === true);
+        } else {
+          const anyCorrect = roomState.teamsInOrder.some((t) => t.lastRoundCorrect === true);
+          triggerAnswerFeedback(anyCorrect);
+        }
+      }
+      return;
+    }
+
+    if (roomState.phase === 'finished') {
+      const key = `${roomState.roomCode}:finished`;
+      if (lastFeedbackKeyRef.current !== key) {
+        lastFeedbackKeyRef.current = key;
+        playFeedbackSound('podium');
+      }
+    }
+  }, [roomState]);
 
   // Send action via WebSocket OR automatic HTTP POST fallback (or P2P controller)
   const sendAction = useCallback(
@@ -242,10 +284,8 @@ export function KahootMultiplayerQuiz() {
       setTransportKind('server');
       activeRoomRef.current = { code: roomCode, hostSecret, transport: 'server' };
 
-      // Immediate HTTP fetch so state loads right away even if WS takes a moment or fails
       void syncRoomStateViaHttp();
 
-      // Start HTTP fallback poll (paused automatically when WS is healthy)
       pollTimerRef.current = window.setInterval(() => {
         if (!wsRef.current || wsRef.current.readyState !== WebSocket.OPEN) {
           void syncRoomStateViaHttp();
@@ -374,21 +414,29 @@ export function KahootMultiplayerQuiz() {
           connectToP2PRoom(codeFromUrl, 'guest');
         }
       } else {
-        // Probe server API first; fallback to P2P if static hosting (e.g. GitHub Pages)
         fetch(`/api/rooms/${codeFromUrl}`)
           .then((res) => {
             if (res.ok) {
               connectToServerRoom(codeFromUrl, savedHostSecret);
             } else if (res.status === 405 || res.status === 404) {
-              // Check if /api/rooms itself exists or if it's static hosting
               if (res.headers.get('x-powered-by')?.toLowerCase().includes('express')) {
-                setErrorMsg('Sala não encontrada. Confira o código com a Equipe 6 (Mestre da Sala).');
+                setErrorMsg(
+                  'Sala não encontrada. Confira o código com a Equipe 6 (Mestre da Sala).'
+                );
                 setIsJoining(false);
               } else {
-                connectToP2PRoom(codeFromUrl, savedHostSecret ? 'host' : 'guest', savedHostSecret);
+                connectToP2PRoom(
+                  codeFromUrl,
+                  savedHostSecret ? 'host' : 'guest',
+                  savedHostSecret
+                );
               }
             } else {
-              connectToP2PRoom(codeFromUrl, savedHostSecret ? 'host' : 'guest', savedHostSecret);
+              connectToP2PRoom(
+                codeFromUrl,
+                savedHostSecret ? 'host' : 'guest',
+                savedHostSecret
+              );
             }
           })
           .catch(() => {
@@ -580,46 +628,57 @@ export function KahootMultiplayerQuiz() {
     }
   };
 
-  // ENTRY SCREEN (Create Host Room as Equipe 6 OR Join Room via Code)
+  // ENTRY SCREEN
   if (!roomState) {
     return (
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-        {/* Host Panel: Equipe 6 (Brena e Wanderleia) */}
-        <div className="flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-6 sm:p-8 lg:col-span-7">
+        {/* Host Panel: Equipe 6 */}
+        <div className="flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-6 sm:p-8 lg:col-span-7 dark:border-slate-800 dark:bg-slate-900">
           <div>
-            <div className="flex items-center gap-2 text-xs font-medium tracking-wide text-sky-700">
+            <div className="flex items-center gap-2 text-xs font-medium tracking-wide text-sky-700 dark:text-sky-400">
               <Crown className="h-4 w-4" aria-hidden="true" />
               <span>Mestre da Sala · Equipe 06 (Brena e Wanderleia)</span>
             </div>
-            <h3 className="mt-2 text-2xl font-semibold text-slate-900">
+            <h3 className="mt-2 text-2xl font-semibold text-slate-900 dark:text-slate-50">
               Hospedar sala multiplayer via QR Code
             </h3>
-            <p className="mt-2.5 text-sm leading-relaxed text-slate-600">
+            <p className="mt-2.5 text-sm leading-relaxed text-slate-600 dark:text-slate-300">
               Crie uma sala ao vivo no estilo Kahoot. As demais equipes escaneiam o QR Code pelo
               celular, escolhem sua dupla em tempo real e aguardam o comando do{' '}
-              <strong className="font-semibold text-slate-900">
+              <strong className="font-semibold text-slate-900 dark:text-slate-100">
                 Mestre da Sala (Equipe 6 · Brena e Wanderleia)
               </strong>{' '}
               para iniciar e avançar cada rodada.
             </p>
 
-            <ul className="mt-5 space-y-2 text-xs text-slate-600 sm:text-sm">
+            <ul className="mt-5 space-y-2 text-xs text-slate-600 sm:text-sm dark:text-slate-300">
               <li className="flex items-center gap-2">
-                <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" aria-hidden="true" />
-                <span>Apenas o Mestre da Sala (Equipe 6) pode iniciar a partida e revelar gabaritos</span>
+                <CheckCircle2
+                  className="h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400"
+                  aria-hidden="true"
+                />
+                <span>
+                  Apenas o Mestre da Sala (Equipe 6) pode iniciar a partida e revelar gabaritos
+                </span>
               </li>
               <li className="flex items-center gap-2">
-                <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" aria-hidden="true" />
+                <CheckCircle2
+                  className="h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400"
+                  aria-hidden="true"
+                />
                 <span>Escolha de equipe sincronizada em tempo real entre todos os dispositivos</span>
               </li>
               <li className="flex items-center gap-2">
-                <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" aria-hidden="true" />
+                <CheckCircle2
+                  className="h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400"
+                  aria-hidden="true"
+                />
                 <span>Placar ao vivo ordenado automaticamente com o maior pontuador no topo</span>
               </li>
             </ul>
           </div>
 
-          <div className="mt-7 border-t border-slate-100 pt-5">
+          <div className="mt-7 border-t border-slate-100 pt-5 dark:border-slate-800">
             <button
               type="button"
               disabled={isCreating}
@@ -635,21 +694,26 @@ export function KahootMultiplayerQuiz() {
         </div>
 
         {/* Join Room by PIN */}
-        <div className="flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-6 sm:p-8 lg:col-span-5">
+        <div className="flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-6 sm:p-8 lg:col-span-5 dark:border-slate-800 dark:bg-slate-900">
           <div>
-            <div className="flex items-center gap-2 text-xs font-medium tracking-wide text-slate-600">
-              <Users className="h-4 w-4 text-sky-700" aria-hidden="true" />
+            <div className="flex items-center gap-2 text-xs font-medium tracking-wide text-slate-600 dark:text-slate-300">
+              <Users className="h-4 w-4 text-sky-700 dark:text-sky-400" aria-hidden="true" />
               <span>Participante · Entrar com Código</span>
             </div>
-            <h3 className="mt-2 text-xl font-semibold text-slate-900">Entrar em uma sala aberta</h3>
-            <p className="mt-2 text-sm leading-relaxed text-slate-600">
+            <h3 className="mt-2 text-xl font-semibold text-slate-900 dark:text-slate-50">
+              Entrar em uma sala aberta
+            </h3>
+            <p className="mt-2 text-sm leading-relaxed text-slate-600 dark:text-slate-300">
               Escaneie o QR Code projetado pela Equipe 6 ou digite abaixo o PIN de 6 dígitos para
               escolher sua equipe e responder em tempo real.
             </p>
 
             <form onSubmit={handleJoinByCode} className="mt-6 space-y-3">
               <div>
-                <label htmlFor="room-pin-input" className="text-xs font-semibold text-slate-700">
+                <label
+                  htmlFor="room-pin-input"
+                  className="text-xs font-semibold text-slate-700 dark:text-slate-300"
+                >
                   PIN da sala (6 dígitos)
                 </label>
                 <input
@@ -660,14 +724,14 @@ export function KahootMultiplayerQuiz() {
                   value={joinCodeInput}
                   onChange={(e) => setJoinCodeInput(e.target.value.replace(/\D/g, '').slice(0, 6))}
                   placeholder="Ex.: 482910"
-                  className="mt-1.5 w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 font-mono text-lg font-semibold tracking-[0.2em] text-slate-900 placeholder:tracking-normal placeholder:text-slate-400 focus:border-sky-600 focus:bg-white focus:outline-none"
+                  className="mt-1.5 w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 font-mono text-lg font-semibold tracking-[0.2em] text-slate-900 placeholder:tracking-normal placeholder:text-slate-400 focus:border-sky-600 focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:placeholder:text-slate-500 dark:focus:bg-slate-950"
                 />
               </div>
 
               <button
                 type="submit"
                 disabled={isJoining || joinCodeInput.length !== 6}
-                className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-lg bg-slate-900 px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-slate-800 disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-500 whitespace-nowrap shrink-0"
+                className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-lg bg-slate-900 px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-slate-800 disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-500 whitespace-nowrap shrink-0 dark:bg-sky-600 dark:hover:bg-sky-700 dark:disabled:bg-slate-800"
               >
                 <span>{isJoining ? 'Conectando...' : 'Entrar na sala'}</span>
                 <ArrowRight className="h-4 w-4" aria-hidden="true" />
@@ -678,7 +742,7 @@ export function KahootMultiplayerQuiz() {
           {errorMsg && (
             <div
               role="alert"
-              className="mt-4 flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 p-3.5 text-xs text-red-800"
+              className="mt-4 flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 p-3.5 text-xs text-red-800 dark:border-red-800 dark:bg-red-950/40 dark:text-red-200"
             >
               <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
               <span>{errorMsg}</span>
@@ -709,13 +773,13 @@ export function KahootMultiplayerQuiz() {
 
   // Reusable Live Leaderboard Component (Always sorted with highest score at the top!)
   const renderLiveLeaderboard = (title = 'Placar em tempo real') => (
-    <aside className="rounded-2xl border border-slate-200 bg-white p-6">
-      <div className="flex items-center justify-between border-b border-slate-100 pb-4">
+    <aside className="rounded-2xl border border-slate-200 bg-white p-6 dark:border-slate-800 dark:bg-slate-900">
+      <div className="flex items-center justify-between border-b border-slate-100 pb-4 dark:border-slate-800">
         <div className="flex items-center gap-2">
-          <Award className="h-4 w-4 text-sky-700" aria-hidden="true" />
-          <h3 className="text-sm font-semibold text-slate-900">{title}</h3>
+          <Award className="h-4 w-4 text-sky-700 dark:text-sky-400" aria-hidden="true" />
+          <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">{title}</h3>
         </div>
-        <span className="font-mono text-xs text-slate-500 tabular-nums">
+        <span className="font-mono text-xs text-slate-500 tabular-nums dark:text-slate-400">
           Maior pontuação no topo
         </span>
       </div>
@@ -728,23 +792,27 @@ export function KahootMultiplayerQuiz() {
               key={team.id}
               className={`flex items-center justify-between gap-3 rounded-xl border px-3.5 py-2.5 transition-all duration-200 ${
                 team.claimedByMe
-                  ? 'border-sky-400 bg-sky-50/70'
+                  ? 'border-sky-400 bg-sky-50/70 dark:border-sky-600 dark:bg-sky-950/40'
                   : isLeader
-                    ? 'border-emerald-300 bg-emerald-50/50'
-                    : 'border-slate-100 bg-slate-50/70'
+                    ? 'border-emerald-300 bg-emerald-50/50 dark:border-emerald-700 dark:bg-emerald-950/35'
+                    : 'border-slate-100 bg-slate-50/70 dark:border-slate-800 dark:bg-slate-800/50'
               }`}
             >
               <div className="flex items-center gap-2.5 min-w-0">
                 <span
                   className={`font-mono text-xs font-bold tabular-nums w-6 shrink-0 ${
-                    isLeader ? 'text-emerald-700' : 'text-slate-500'
+                    isLeader
+                      ? 'text-emerald-700 dark:text-emerald-400'
+                      : 'text-slate-500 dark:text-slate-400'
                   }`}
                 >
                   {team.rank}º
                 </span>
                 <div className="min-w-0">
-                  <p className="truncate text-xs font-semibold text-slate-900">{team.name}</p>
-                  <p className="text-[11px] text-slate-500">
+                  <p className="truncate text-xs font-semibold text-slate-900 dark:text-slate-100">
+                    {team.name}
+                  </p>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400">
                     {team.isHostTeam ? 'Equipe 6 · Mestre' : `Equipe ${team.order}`}
                     {team.claimedByMe ? ' · Você' : ''}
                     {team.connected ? ' · Online' : team.claimed ? ' · Offline' : ''}
@@ -753,11 +821,14 @@ export function KahootMultiplayerQuiz() {
               </div>
 
               <div className="shrink-0 text-right font-mono tabular-nums">
-                <p className="text-sm font-bold text-slate-900">
-                  {team.score} <span className="text-[11px] font-normal text-slate-500">pts</span>
+                <p className="text-sm font-bold text-slate-900 dark:text-slate-100">
+                  {team.score}{' '}
+                  <span className="text-[11px] font-normal text-slate-500 dark:text-slate-400">
+                    pts
+                  </span>
                 </p>
                 {roomState.phase === 'reveal' && team.lastRoundDelta > 0 && (
-                  <p className="text-[11px] font-semibold text-emerald-700">
+                  <p className="text-[11px] font-semibold text-emerald-700 dark:text-emerald-400">
                     +{team.lastRoundDelta}
                   </p>
                 )}
@@ -772,22 +843,26 @@ export function KahootMultiplayerQuiz() {
   return (
     <div className="space-y-6">
       {/* Persistent Room Status Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-slate-200 bg-white px-5 py-3.5">
+      <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-slate-200 bg-white px-5 py-3.5 dark:border-slate-800 dark:bg-slate-900">
         <div className="flex flex-wrap items-center gap-3 text-xs">
-          <span className="inline-flex items-center gap-1.5 font-semibold text-slate-900">
+          <span className="inline-flex items-center gap-1.5 font-semibold text-slate-900 dark:text-slate-100">
             {isRealtimeHealthy ? (
-              <Wifi className="h-4 w-4 text-emerald-600" aria-hidden="true" />
+              <Wifi className="h-4 w-4 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
             ) : (
-              <WifiOff className="h-4 w-4 text-amber-600" aria-hidden="true" />
+              <WifiOff className="h-4 w-4 text-amber-600 dark:text-amber-400" aria-hidden="true" />
             )}
             <span>{connectionLabel}</span>
           </span>
-          <span aria-hidden="true">·</span>
-          <span className="font-mono font-semibold text-slate-900 tabular-nums">
+          <span aria-hidden="true" className="text-slate-400">
+            ·
+          </span>
+          <span className="font-mono font-semibold text-slate-900 tabular-nums dark:text-slate-100">
             Sala {roomState.roomCode}
           </span>
-          <span aria-hidden="true">·</span>
-          <span className="font-medium text-sky-700">
+          <span aria-hidden="true" className="text-slate-400">
+            ·
+          </span>
+          <span className="font-medium text-sky-700 dark:text-sky-400">
             {roomState.isHost
               ? 'Você é o Mestre da Sala (Equipe 6 · Brena e Wanderleia)'
               : myTeam
@@ -811,7 +886,7 @@ export function KahootMultiplayerQuiz() {
             <button
               type="button"
               onClick={() => void sendAction({ type: 'host:reset_room' })}
-              className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 whitespace-nowrap shrink-0"
+              className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 whitespace-nowrap shrink-0 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
             >
               <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
               <span>Voltar ao lobby</span>
@@ -820,7 +895,7 @@ export function KahootMultiplayerQuiz() {
           <button
             type="button"
             onClick={handleLeaveRoom}
-            className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 whitespace-nowrap shrink-0"
+            className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 whitespace-nowrap shrink-0 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
           >
             <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
             <span>Sair da sala</span>
@@ -829,13 +904,14 @@ export function KahootMultiplayerQuiz() {
       </div>
 
       {isPrivateDevPreview && roomState.isHost && (
-        <div className="flex items-start gap-3 rounded-xl border border-amber-200 bg-amber-50/70 px-4 py-3 text-xs text-amber-900">
-          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-700" aria-hidden="true" />
+        <div className="flex items-start gap-3 rounded-xl border border-amber-200 bg-amber-50/70 px-4 py-3 text-xs text-amber-900 dark:border-amber-700/70 dark:bg-amber-950/35 dark:text-amber-200">
+          <AlertTriangle
+            className="mt-0.5 h-4 w-4 shrink-0 text-amber-700 dark:text-amber-400"
+            aria-hidden="true"
+          />
           <div>
-            <p className="font-semibold">
-              Aviso do ambiente de preview privado (ais-dev):
-            </p>
-            <p className="mt-0.5 leading-relaxed text-amber-800">
+            <p className="font-semibold">Aviso do ambiente de preview privado (ais-dev):</p>
+            <p className="mt-0.5 leading-relaxed text-amber-800 dark:text-amber-200/90">
               Para outras pessoas entrarem pelo celular via QR Code sem exigir sua conta Google,
               publique/compartilhe o app no botão Compartilhar do AI Studio ou abra pelo seu link
               público (GitHub Pages). Para testar agora mesmo no seu navegador, clique em{' '}
@@ -848,7 +924,7 @@ export function KahootMultiplayerQuiz() {
       {errorMsg && (
         <div
           role="alert"
-          className="flex items-center justify-between gap-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-xs text-red-800"
+          className="flex items-center justify-between gap-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-xs text-red-800 dark:border-red-800 dark:bg-red-950/40 dark:text-red-200"
         >
           <div className="flex items-center gap-2">
             <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
@@ -864,23 +940,23 @@ export function KahootMultiplayerQuiz() {
         </div>
       )}
 
-      {/* PHASE 1: LOBBY (QR Code + Real-time 8-team picker + Host-only Start) */}
+      {/* PHASE 1: LOBBY */}
       {roomState.phase === 'lobby' && (
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:items-start">
           {/* Left: 8 Teams Real-Time Selection (7 cols) */}
-          <div className="rounded-2xl border border-slate-200 bg-white p-6 sm:p-8 lg:col-span-7">
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-4">
+          <div className="rounded-2xl border border-slate-200 bg-white p-6 sm:p-8 lg:col-span-7 dark:border-slate-800 dark:bg-slate-900">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-4 dark:border-slate-800">
               <div>
-                <h3 className="text-lg font-semibold text-slate-900">
+                <h3 className="text-lg font-semibold text-slate-900 dark:text-slate-50">
                   Escolha de equipes em tempo real
                 </h3>
-                <p className="mt-1 text-xs text-slate-600">
+                <p className="mt-1 text-xs text-slate-600 dark:text-slate-300">
                   {roomState.isHost
                     ? 'Acompanhe as equipes conectando pelo QR Code. Você (Equipe 6) inicia a partida quando estiver tudo pronto.'
                     : 'Toque na sua dupla para reservar o lugar antes de o Mestre da Sala iniciar.'}
                 </p>
               </div>
-              <span className="font-mono text-xs font-semibold text-slate-700 tabular-nums">
+              <span className="font-mono text-xs font-semibold text-slate-700 tabular-nums dark:text-slate-300">
                 {roomState.teamsInOrder.filter((t) => t.connected).length}/8 conectadas
               </span>
             </div>
@@ -896,22 +972,22 @@ export function KahootMultiplayerQuiz() {
                     key={team.id}
                     className={`flex flex-col justify-between gap-3 rounded-xl border p-4 transition-colors ${
                       team.claimedByMe
-                        ? 'border-sky-500 bg-sky-50/70'
+                        ? 'border-sky-500 bg-sky-50/70 dark:border-sky-500 dark:bg-sky-950/40'
                         : team.isHostTeam
-                          ? 'border-sky-300 bg-sky-50/30'
+                          ? 'border-sky-300 bg-sky-50/30 dark:border-sky-700 dark:bg-sky-950/25'
                           : team.connected
-                            ? 'border-emerald-300 bg-emerald-50/40'
-                            : 'border-slate-200 bg-slate-50/50'
+                            ? 'border-emerald-300 bg-emerald-50/40 dark:border-emerald-700 dark:bg-emerald-950/30'
+                            : 'border-slate-200 bg-slate-50/50 dark:border-slate-800 dark:bg-slate-800/50'
                     }`}
                   >
                     <div className="flex items-start justify-between gap-2">
                       <div className="min-w-0">
-                        <p className="font-mono text-[11px] font-semibold text-slate-500 tabular-nums">
+                        <p className="font-mono text-[11px] font-semibold text-slate-500 tabular-nums dark:text-slate-400">
                           Equipe {String(team.order).padStart(2, '0')}
                           {team.isHostTeam ? ' · Mestre da Sala' : ''}
                           {team.claimedByMe ? ' · Sua equipe' : ''}
                         </p>
-                        <p className="mt-0.5 truncate text-sm font-semibold text-slate-900">
+                        <p className="mt-0.5 truncate text-sm font-semibold text-slate-900 dark:text-slate-100">
                           {team.name}
                         </p>
                       </div>
@@ -919,10 +995,10 @@ export function KahootMultiplayerQuiz() {
                       <span
                         className={`inline-flex shrink-0 items-center gap-1 text-[11px] font-semibold ${
                           team.connected
-                            ? 'text-emerald-700'
+                            ? 'text-emerald-700 dark:text-emerald-400'
                             : team.isHostTeam
-                              ? 'text-sky-700'
-                              : 'text-slate-400'
+                              ? 'text-sky-700 dark:text-sky-400'
+                              : 'text-slate-400 dark:text-slate-500'
                         }`}
                       >
                         {team.connected ? (
@@ -955,8 +1031,8 @@ export function KahootMultiplayerQuiz() {
                           team.claimedByMe
                             ? 'border-sky-600 bg-sky-600 text-white hover:bg-sky-700'
                             : isTakenByOther
-                              ? 'cursor-not-allowed border-slate-200 bg-slate-100 text-slate-400'
-                              : 'border-slate-300 bg-white text-slate-800 hover:border-sky-500 hover:bg-sky-50/40'
+                              ? 'cursor-not-allowed border-slate-200 bg-slate-100 text-slate-400 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-500'
+                              : 'border-slate-300 bg-white text-slate-800 hover:border-sky-500 hover:bg-sky-50/40 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:hover:border-sky-500 dark:hover:bg-slate-800'
                         }`}
                       >
                         {team.claimedByMe
@@ -971,7 +1047,7 @@ export function KahootMultiplayerQuiz() {
                       <button
                         type="button"
                         onClick={() => void sendAction({ type: 'host:free_team', teamId: team.id })}
-                        className="min-h-[34px] w-full rounded-lg border border-slate-200 bg-white px-3 py-1 text-[11px] font-semibold text-slate-600 hover:bg-slate-50"
+                        className="min-h-[34px] w-full rounded-lg border border-slate-200 bg-white px-3 py-1 text-[11px] font-semibold text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800"
                       >
                         Liberar vaga da equipe
                       </button>
@@ -985,18 +1061,20 @@ export function KahootMultiplayerQuiz() {
           {/* Right: QR Code Hosting + Host Controls (5 cols) */}
           <div className="space-y-6 lg:col-span-5">
             {/* QR Code Host Card */}
-            <div className="rounded-2xl border border-slate-200 bg-white p-6">
-              <div className="flex items-center justify-between border-b border-slate-100 pb-4">
+            <div className="rounded-2xl border border-slate-200 bg-white p-6 dark:border-slate-800 dark:bg-slate-900">
+              <div className="flex items-center justify-between border-b border-slate-100 pb-4 dark:border-slate-800">
                 <div>
-                  <span className="text-xs font-medium text-sky-700">Hospedagem via QR Code</span>
-                  <h4 className="mt-0.5 font-mono text-2xl font-bold tracking-wider text-slate-900 tabular-nums">
+                  <span className="text-xs font-medium text-sky-700 dark:text-sky-400">
+                    Hospedagem via QR Code
+                  </span>
+                  <h4 className="mt-0.5 font-mono text-2xl font-bold tracking-wider text-slate-900 tabular-nums dark:text-slate-50">
                     PIN {roomState.roomCode}
                   </h4>
                 </div>
                 <button
                   type="button"
                   onClick={() => setQrZoomOpen(true)}
-                  className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 whitespace-nowrap shrink-0"
+                  className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 whitespace-nowrap shrink-0 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
                 >
                   <Maximize2 className="h-3.5 w-3.5" aria-hidden="true" />
                   <span>Ampliar</span>
@@ -1004,7 +1082,7 @@ export function KahootMultiplayerQuiz() {
               </div>
 
               <div className="mt-5 flex flex-col items-center">
-                <div className="flex h-48 w-48 items-center justify-center rounded-xl border border-slate-200 bg-white p-3">
+                <div className="flex h-48 w-48 items-center justify-center rounded-xl border border-slate-200 bg-white p-3 dark:border-slate-700">
                   {qrDataUrl ? (
                     <img
                       src={qrDataUrl}
@@ -1020,11 +1098,14 @@ export function KahootMultiplayerQuiz() {
                   <button
                     type="button"
                     onClick={handleCopyRoomLink}
-                    className="inline-flex min-h-[38px] items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100 whitespace-nowrap shrink-0"
+                    className="inline-flex min-h-[38px] items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100 whitespace-nowrap shrink-0 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
                   >
                     {copiedLink ? (
                       <>
-                        <Check className="h-3.5 w-3.5 text-emerald-600" aria-hidden="true" />
+                        <Check
+                          className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400"
+                          aria-hidden="true"
+                        />
                         <span>Link copiado</span>
                       </>
                     ) : (
@@ -1040,7 +1121,7 @@ export function KahootMultiplayerQuiz() {
                       href={joinUrl}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 whitespace-nowrap shrink-0"
+                      className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 whitespace-nowrap shrink-0 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
                     >
                       <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
                       <span>Testar em nova aba</span>
@@ -1051,19 +1132,24 @@ export function KahootMultiplayerQuiz() {
             </div>
 
             {/* Host-Only Match Settings & Start Button */}
-            <div className="rounded-2xl border border-slate-200 bg-white p-6">
+            <div className="rounded-2xl border border-slate-200 bg-white p-6 dark:border-slate-800 dark:bg-slate-900">
               {roomState.isHost ? (
                 <>
-                  <div className="flex items-center gap-2 border-b border-slate-100 pb-3">
-                    <Settings2 className="h-4 w-4 text-sky-700" aria-hidden="true" />
-                    <h4 className="text-sm font-semibold text-slate-900">
+                  <div className="flex items-center gap-2 border-b border-slate-100 pb-3 dark:border-slate-800">
+                    <Settings2
+                      className="h-4 w-4 text-sky-700 dark:text-sky-400"
+                      aria-hidden="true"
+                    />
+                    <h4 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
                       Controles do Mestre (Equipe 6 · Brena e Wanderleia)
                     </h4>
                   </div>
 
                   <div className="mt-4 space-y-4 text-xs">
                     <div>
-                      <span className="font-semibold text-slate-700">Afirmações</span>
+                      <span className="font-semibold text-slate-700 dark:text-slate-300">
+                        Afirmações
+                      </span>
                       <div className="mt-1.5 grid grid-cols-2 gap-2">
                         {([8, 16] as const).map((cnt) => (
                           <button
@@ -1077,8 +1163,8 @@ export function KahootMultiplayerQuiz() {
                             }
                             className={`min-h-[38px] rounded-lg border font-semibold tabular-nums ${
                               roomState.settings.questionCount === cnt
-                                ? 'border-sky-600 bg-sky-50 text-sky-900'
-                                : 'border-slate-200 bg-white text-slate-700'
+                                ? 'border-sky-600 bg-sky-50 text-sky-900 dark:border-sky-500 dark:bg-sky-950/50 dark:text-sky-200'
+                                : 'border-slate-200 bg-white text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200'
                             }`}
                           >
                             {cnt} afirmações
@@ -1088,7 +1174,9 @@ export function KahootMultiplayerQuiz() {
                     </div>
 
                     <div>
-                      <span className="font-semibold text-slate-700">Tempo por rodada</span>
+                      <span className="font-semibold text-slate-700 dark:text-slate-300">
+                        Tempo por rodada
+                      </span>
                       <div className="mt-1.5 grid grid-cols-3 gap-2">
                         {([20, 30, 45] as const).map((sec) => (
                           <button
@@ -1102,8 +1190,8 @@ export function KahootMultiplayerQuiz() {
                             }
                             className={`min-h-[38px] rounded-lg border font-mono font-semibold tabular-nums ${
                               roomState.settings.roundSeconds === sec
-                                ? 'border-sky-600 bg-sky-50 text-sky-900'
-                                : 'border-slate-200 bg-white text-slate-700'
+                                ? 'border-sky-600 bg-sky-50 text-sky-900 dark:border-sky-500 dark:bg-sky-950/50 dark:text-sky-200'
+                                : 'border-slate-200 bg-white text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200'
                             }`}
                           >
                             {sec}s
@@ -1113,7 +1201,9 @@ export function KahootMultiplayerQuiz() {
                     </div>
 
                     <div>
-                      <span className="font-semibold text-slate-700">Sistema de pontuação</span>
+                      <span className="font-semibold text-slate-700 dark:text-slate-300">
+                        Sistema de pontuação
+                      </span>
                       <div className="mt-1.5 grid grid-cols-2 gap-2">
                         <button
                           type="button"
@@ -1125,8 +1215,8 @@ export function KahootMultiplayerQuiz() {
                           }
                           className={`min-h-[38px] rounded-lg border px-2 font-semibold ${
                             roomState.settings.scoringMode === 'kahoot'
-                              ? 'border-sky-600 bg-sky-50 text-sky-900'
-                              : 'border-slate-200 bg-white text-slate-700'
+                              ? 'border-sky-600 bg-sky-50 text-sky-900 dark:border-sky-500 dark:bg-sky-950/50 dark:text-sky-200'
+                              : 'border-slate-200 bg-white text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200'
                           }`}
                         >
                           Kahoot (100 + rapidez)
@@ -1141,8 +1231,8 @@ export function KahootMultiplayerQuiz() {
                           }
                           className={`min-h-[38px] rounded-lg border px-2 font-semibold ${
                             roomState.settings.scoringMode === 'fixed10'
-                              ? 'border-sky-600 bg-sky-50 text-sky-900'
-                              : 'border-slate-200 bg-white text-slate-700'
+                              ? 'border-sky-600 bg-sky-50 text-sky-900 dark:border-sky-500 dark:bg-sky-950/50 dark:text-sky-200'
+                              : 'border-slate-200 bg-white text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200'
                           }`}
                         >
                           Fixo (10 pts)
@@ -1160,12 +1250,14 @@ export function KahootMultiplayerQuiz() {
                       }
                       className={`flex min-h-[40px] w-full items-center justify-between rounded-lg border px-3 py-2 font-semibold ${
                         roomState.settings.hostParticipates
-                          ? 'border-sky-600 bg-sky-50 text-sky-900'
-                          : 'border-slate-200 bg-slate-50 text-slate-700'
+                          ? 'border-sky-600 bg-sky-50 text-sky-900 dark:border-sky-500 dark:bg-sky-950/50 dark:text-sky-200'
+                          : 'border-slate-200 bg-slate-50 text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200'
                       }`}
                     >
                       <span>Equipe 6 também responde e pontua</span>
-                      <span>{roomState.settings.hostParticipates ? 'Sim' : 'Não (só modera)'}</span>
+                      <span>
+                        {roomState.settings.hostParticipates ? 'Sim' : 'Não (só modera)'}
+                      </span>
                     </button>
                   </div>
 
@@ -1180,12 +1272,18 @@ export function KahootMultiplayerQuiz() {
                 </>
               ) : (
                 <div className="text-center py-2">
-                  <Crown className="mx-auto h-7 w-7 text-sky-700" aria-hidden="true" />
-                  <h4 className="mt-2.5 text-sm font-semibold text-slate-900">
+                  <Crown
+                    className="mx-auto h-7 w-7 text-sky-700 dark:text-sky-400"
+                    aria-hidden="true"
+                  />
+                  <h4 className="mt-2.5 text-sm font-semibold text-slate-900 dark:text-slate-100">
                     Aguardando o Mestre da Sala iniciar
                   </h4>
-                  <p className="mt-1.5 text-xs leading-relaxed text-slate-600">
-                    Apenas a <strong className="font-semibold text-slate-900">Equipe 6 (Brena e Wanderleia)</strong>{' '}
+                  <p className="mt-1.5 text-xs leading-relaxed text-slate-600 dark:text-slate-300">
+                    Apenas a{' '}
+                    <strong className="font-semibold text-slate-900 dark:text-slate-100">
+                      Equipe 6 (Brena e Wanderleia)
+                    </strong>{' '}
                     pode iniciar a partida. Assim que ela começar, a primeira afirmação aparecerá
                     automaticamente aqui.
                   </p>
@@ -1201,10 +1299,10 @@ export function KahootMultiplayerQuiz() {
         roomState.currentQuestion && (
           <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:items-start">
             {/* Left Main Question / Answer Stage (7 cols) */}
-            <div className="rounded-2xl border border-slate-200 bg-white p-6 sm:p-8 lg:col-span-7">
-              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4 text-xs text-slate-500">
+            <div className="rounded-2xl border border-slate-200 bg-white p-6 sm:p-8 lg:col-span-7 dark:border-slate-800 dark:bg-slate-900">
+              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4 text-xs text-slate-500 dark:border-slate-800 dark:text-slate-400">
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="font-mono font-semibold text-slate-900 tabular-nums">
+                  <span className="font-mono font-semibold text-slate-900 tabular-nums dark:text-slate-100">
                     Rodada {String(roomState.roundIndex + 1).padStart(2, '0')} de{' '}
                     {String(roomState.totalRounds).padStart(2, '0')}
                   </span>
@@ -1217,7 +1315,9 @@ export function KahootMultiplayerQuiz() {
                 {roomState.phase === 'question' && (
                   <div
                     className={`flex items-center gap-1.5 font-mono text-sm font-bold tabular-nums ${
-                      secondsLeft <= 7 ? 'text-red-600' : 'text-sky-700'
+                      secondsLeft <= 7
+                        ? 'text-red-600 dark:text-red-400'
+                        : 'text-sky-700 dark:text-sky-400'
                     }`}
                   >
                     <Clock className="h-4 w-4" aria-hidden="true" />
@@ -1228,7 +1328,7 @@ export function KahootMultiplayerQuiz() {
 
               {/* Countdown Bar */}
               {roomState.phase === 'question' && (
-                <div className="mt-4 h-2 w-full overflow-hidden rounded-full bg-slate-100">
+                <div className="mt-4 h-2 w-full overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
                   <div
                     className={`h-full transition-all duration-300 ${
                       secondsLeft <= 7 ? 'bg-red-600' : 'bg-sky-600'
@@ -1244,7 +1344,7 @@ export function KahootMultiplayerQuiz() {
               )}
 
               <h3
-                className="mt-6 text-lg font-semibold leading-snug text-slate-900 sm:text-xl"
+                className="mt-6 text-lg font-semibold leading-snug text-slate-900 sm:text-xl dark:text-slate-50"
                 style={{ textWrap: 'balance' }}
               >
                 &ldquo;{roomState.currentQuestion.statement}&rdquo;
@@ -1252,8 +1352,8 @@ export function KahootMultiplayerQuiz() {
 
               {/* Late Joiner Team Picker if someone scanned QR mid-game */}
               {!roomState.isHost && !myTeam && (
-                <div className="mt-6 rounded-xl border border-amber-200 bg-amber-50/70 p-4">
-                  <p className="text-xs font-semibold text-slate-900">
+                <div className="mt-6 rounded-xl border border-amber-200 bg-amber-50/70 p-4 dark:border-amber-700/80 dark:bg-amber-950/35">
+                  <p className="text-xs font-semibold text-slate-900 dark:text-slate-100">
                     Escolha uma equipe disponível para responder agora:
                   </p>
                   <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
@@ -1266,7 +1366,7 @@ export function KahootMultiplayerQuiz() {
                           onClick={() =>
                             void sendAction({ type: 'player:select_team', teamId: t.id })
                           }
-                          className="min-h-[38px] rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-left text-xs font-semibold text-slate-800 hover:border-sky-500"
+                          className="min-h-[38px] rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-left text-xs font-semibold text-slate-800 hover:border-sky-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:hover:border-sky-500"
                         >
                           {t.name}
                         </button>
@@ -1280,16 +1380,16 @@ export function KahootMultiplayerQuiz() {
                 <div className="mt-6">
                   {roomState.phase === 'question' ? (
                     myTeam?.hasAnsweredCurrent ? (
-                      <div className="rounded-xl border border-sky-200 bg-sky-50/70 p-5 text-center">
+                      <div className="rounded-xl border border-sky-200 bg-sky-50/70 p-5 text-center dark:border-sky-700 dark:bg-sky-950/40">
                         <CheckCircle2
-                          className="mx-auto h-7 w-7 text-sky-700"
+                          className="mx-auto h-7 w-7 text-sky-700 dark:text-sky-400"
                           aria-hidden="true"
                         />
-                        <p className="mt-2 text-sm font-semibold text-slate-900">
+                        <p className="mt-2 text-sm font-semibold text-slate-900 dark:text-slate-100">
                           Resposta registrada:{' '}
                           {myTeam.currentChoice ? 'Verdadeiro' : 'Falso'}
                         </p>
-                        <p className="mt-1 text-xs text-slate-600">
+                        <p className="mt-1 text-xs text-slate-600 dark:text-slate-300">
                           Aguardando as demais equipes ou o Mestre da Sala revelar o gabarito...
                         </p>
                       </div>
@@ -1300,7 +1400,7 @@ export function KahootMultiplayerQuiz() {
                           onClick={() =>
                             void sendAction({ type: 'player:submit_answer', choice: true })
                           }
-                          className="flex min-h-[76px] items-center justify-center gap-3 rounded-xl border border-emerald-300 bg-emerald-50/70 p-4 text-base font-bold text-emerald-900 transition-colors hover:bg-emerald-600 hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-600"
+                          className="flex min-h-[76px] items-center justify-center gap-3 rounded-xl border border-emerald-300 bg-emerald-50/70 p-4 text-base font-bold text-emerald-900 transition-colors hover:bg-emerald-600 hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-600 dark:border-emerald-700 dark:bg-emerald-950/45 dark:text-emerald-200 dark:hover:bg-emerald-600 dark:hover:text-white"
                         >
                           <CheckCircle2 className="h-6 w-6 shrink-0" aria-hidden="true" />
                           <span>Verdadeiro</span>
@@ -1311,7 +1411,7 @@ export function KahootMultiplayerQuiz() {
                           onClick={() =>
                             void sendAction({ type: 'player:submit_answer', choice: false })
                           }
-                          className="flex min-h-[76px] items-center justify-center gap-3 rounded-xl border border-red-300 bg-red-50/70 p-4 text-base font-bold text-red-900 transition-colors hover:bg-red-600 hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-600"
+                          className="flex min-h-[76px] items-center justify-center gap-3 rounded-xl border border-red-300 bg-red-50/70 p-4 text-base font-bold text-red-900 transition-colors hover:bg-red-600 hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-600 dark:border-red-700 dark:bg-red-950/45 dark:text-red-200 dark:hover:bg-red-600 dark:hover:text-white"
                         >
                           <XCircle className="h-6 w-6 shrink-0" aria-hidden="true" />
                           <span>Falso</span>
@@ -1323,20 +1423,20 @@ export function KahootMultiplayerQuiz() {
                     <div
                       className={`rounded-xl border p-4 ${
                         myTeam?.lastRoundCorrect === true
-                          ? 'border-emerald-300 bg-emerald-50/70'
+                          ? 'border-emerald-300 bg-emerald-50/70 dark:border-emerald-700 dark:bg-emerald-950/40'
                           : myTeam?.lastRoundCorrect === false
-                            ? 'border-red-300 bg-red-50/60'
-                            : 'border-slate-200 bg-slate-50'
+                            ? 'border-red-300 bg-red-50/60 dark:border-red-700 dark:bg-red-950/40'
+                            : 'border-slate-200 bg-slate-50 dark:border-slate-700 dark:bg-slate-800/60'
                       }`}
                     >
-                      <p className="text-sm font-semibold text-slate-900">
+                      <p className="text-sm font-semibold text-slate-900 dark:text-slate-100">
                         {myTeam?.lastRoundCorrect === true
                           ? `${myTeam.name} acertou! +${myTeam.lastRoundDelta} pontos`
                           : myTeam?.lastRoundCorrect === false
                             ? `${myTeam.name} errou nesta rodada (+0 pts)`
                             : `${myTeam?.name} não enviou resposta a tempo (+0 pts)`}
                       </p>
-                      <p className="mt-1 font-mono text-xs text-slate-600 tabular-nums">
+                      <p className="mt-1 font-mono text-xs text-slate-600 tabular-nums dark:text-slate-300">
                         Posição atual: {myTeam?.rank}º lugar · {myTeam?.score} pts
                       </p>
                     </div>
@@ -1344,35 +1444,150 @@ export function KahootMultiplayerQuiz() {
                 </div>
               )}
 
-              {/* Reveal Answer Explanation */}
+              {/* Reveal Answer Explanation + Quem acertou */}
               {roomState.phase === 'reveal' && roomState.currentQuestion.isTrue !== undefined && (
                 <div
-                  className="mt-6 rounded-xl border border-slate-200 bg-slate-50 p-5"
+                  className="mt-6 rounded-xl border border-slate-200 bg-slate-50 p-5 dark:border-slate-800 dark:bg-slate-800/60"
                   role="status"
                   aria-live="polite"
                 >
                   <div className="flex items-center gap-2">
                     {roomState.currentQuestion.isTrue ? (
-                      <CheckCircle2 className="h-5 w-5 text-emerald-700" aria-hidden="true" />
+                      <CheckCircle2
+                        className="h-5 w-5 text-emerald-700 dark:text-emerald-400"
+                        aria-hidden="true"
+                      />
                     ) : (
-                      <XCircle className="h-5 w-5 text-red-700" aria-hidden="true" />
+                      <XCircle
+                        className="h-5 w-5 text-red-700 dark:text-red-400"
+                        aria-hidden="true"
+                      />
                     )}
-                    <span className="text-sm font-semibold text-slate-900">
+                    <span className="text-sm font-semibold text-slate-900 dark:text-slate-100">
                       Gabarito: {roomState.currentQuestion.isTrue ? 'Verdadeiro' : 'Falso'}
                     </span>
                   </div>
-                  <p className="mt-2 text-sm leading-relaxed text-slate-700">
+                  <p className="mt-2 text-sm leading-relaxed text-slate-700 dark:text-slate-200">
                     {roomState.currentQuestion.explanation}
                   </p>
-                  <p className="mt-2 text-xs font-medium text-slate-500">
+                  <p className="mt-2 text-xs font-medium text-slate-500 dark:text-slate-400">
                     Fonte: {roomState.currentQuestion.sourceLabel}
                   </p>
+
+                  {/* Round Winners Breakdown */}
+                  {(() => {
+                    const participants = roomState.teamsInOrder.filter(
+                      (t) =>
+                        (t.claimed || t.hasAnsweredCurrent) &&
+                        (roomState.settings.hostParticipates || !t.isHostTeam)
+                    );
+                    const winners = participants.filter((t) => t.lastRoundCorrect === true);
+                    const missed = participants.filter((t) => t.lastRoundCorrect === false);
+                    const noReply = participants.filter((t) => t.lastRoundCorrect === null);
+
+                    return (
+                      <div className="mt-4 border-t border-slate-200/80 pt-4 dark:border-slate-700/80">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <h4 className="text-xs font-semibold text-slate-900 dark:text-slate-100">
+                            Quem acertou nesta rodada
+                          </h4>
+                          <span className="font-mono text-xs text-slate-600 tabular-nums dark:text-slate-300">
+                            {winners.length} {winners.length === 1 ? 'acerto' : 'acertos'}
+                            {participants.length > 0 ? ` de ${participants.length}` : ''}
+                          </span>
+                        </div>
+
+                        {participants.length === 0 ? (
+                          <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">
+                            Nenhuma equipe participante respondeu nesta rodada.
+                          </p>
+                        ) : (
+                          <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
+                            {winners.map((t) => (
+                              <div
+                                key={t.id}
+                                className="flex items-center justify-between gap-2 rounded-lg border border-emerald-200 bg-emerald-50/70 px-3 py-2 text-xs dark:border-emerald-700 dark:bg-emerald-950/45"
+                              >
+                                <div className="flex items-center gap-2 min-w-0">
+                                  <CheckCircle2
+                                    className="h-4 w-4 shrink-0 text-emerald-700 dark:text-emerald-400"
+                                    aria-hidden="true"
+                                  />
+                                  <div className="min-w-0">
+                                    <p className="truncate font-semibold text-slate-900 dark:text-slate-100">
+                                      {t.name}
+                                    </p>
+                                    <p className="text-[11px] text-emerald-800 dark:text-emerald-300">
+                                      Marcou {t.currentChoice ? 'Verdadeiro' : 'Falso'}
+                                    </p>
+                                  </div>
+                                </div>
+                                <span className="font-mono font-bold text-emerald-700 tabular-nums shrink-0 dark:text-emerald-300">
+                                  +{t.lastRoundDelta} pts
+                                </span>
+                              </div>
+                            ))}
+
+                            {missed.map((t) => (
+                              <div
+                                key={t.id}
+                                className="flex items-center justify-between gap-2 rounded-lg border border-red-200 bg-red-50/50 px-3 py-2 text-xs dark:border-red-800 dark:bg-red-950/40"
+                              >
+                                <div className="flex items-center gap-2 min-w-0">
+                                  <XCircle
+                                    className="h-4 w-4 shrink-0 text-red-600 dark:text-red-400"
+                                    aria-hidden="true"
+                                  />
+                                  <div className="min-w-0">
+                                    <p className="truncate font-semibold text-slate-900 dark:text-slate-100">
+                                      {t.name}
+                                    </p>
+                                    <p className="text-[11px] text-red-700 dark:text-red-300">
+                                      Marcou {t.currentChoice ? 'Verdadeiro' : 'Falso'}
+                                    </p>
+                                  </div>
+                                </div>
+                                <span className="font-mono font-semibold text-red-700 tabular-nums shrink-0 dark:text-red-300">
+                                  0 pts
+                                </span>
+                              </div>
+                            ))}
+
+                            {noReply.map((t) => (
+                              <div
+                                key={t.id}
+                                className="flex items-center justify-between gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs dark:border-slate-700 dark:bg-slate-900"
+                              >
+                                <div className="flex items-center gap-2 min-w-0">
+                                  <Clock
+                                    className="h-4 w-4 shrink-0 text-slate-400"
+                                    aria-hidden="true"
+                                  />
+                                  <div className="min-w-0">
+                                    <p className="truncate font-semibold text-slate-700 dark:text-slate-200">
+                                      {t.name}
+                                    </p>
+                                    <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                                      Sem resposta
+                                    </p>
+                                  </div>
+                                </div>
+                                <span className="font-mono text-slate-500 tabular-nums shrink-0 dark:text-slate-400">
+                                  0 pts
+                                </span>
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })()}
                 </div>
               )}
 
               {/* Host Round Control Footer */}
-              <div className="mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-5">
-                <span className="font-mono text-xs text-slate-600 tabular-nums">
+              <div className="mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-5 dark:border-slate-800">
+                <span className="font-mono text-xs text-slate-600 tabular-nums dark:text-slate-400">
                   {roomState.answeredEligibleCount}/{roomState.eligibleTeamCount} equipes conectadas
                   responderam
                 </span>
@@ -1382,7 +1597,7 @@ export function KahootMultiplayerQuiz() {
                     <button
                       type="button"
                       onClick={() => void sendAction({ type: 'host:reveal_round' })}
-                      className="inline-flex min-h-[42px] items-center gap-2 rounded-lg bg-slate-900 px-5 py-2 text-xs font-semibold text-white hover:bg-slate-800 whitespace-nowrap shrink-0"
+                      className="inline-flex min-h-[42px] items-center gap-2 rounded-lg bg-slate-900 px-5 py-2 text-xs font-semibold text-white hover:bg-slate-800 whitespace-nowrap shrink-0 dark:bg-sky-600 dark:hover:bg-sky-700"
                     >
                       <span>Revelar gabarito agora</span>
                     </button>
@@ -1401,7 +1616,7 @@ export function KahootMultiplayerQuiz() {
                     </button>
                   )
                 ) : (
-                  <span className="text-xs text-slate-500">
+                  <span className="text-xs text-slate-500 dark:text-slate-400">
                     {roomState.phase === 'reveal'
                       ? 'Aguardando Equipe 6 avançar para a próxima rodada...'
                       : 'Responda antes do tempo acabar'}
@@ -1410,7 +1625,7 @@ export function KahootMultiplayerQuiz() {
               </div>
             </div>
 
-            {/* Right: Real-Time Sorted Leaderboard (Highest score on top!) (5 cols) */}
+            {/* Right: Real-Time Sorted Leaderboard (5 cols) */}
             <div className="lg:col-span-5">
               {renderLiveLeaderboard('Placar ao vivo (maior pontuação no topo)')}
             </div>
@@ -1420,27 +1635,26 @@ export function KahootMultiplayerQuiz() {
       {/* PHASE 4: TIEBREAKER */}
       {roomState.phase === 'tiebreaker' && roomState.tiebreaker && (
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:items-start">
-          <div className="rounded-2xl border border-slate-200 bg-white p-6 sm:p-8 lg:col-span-7">
-            <div className="flex items-center gap-2 border-b border-slate-100 pb-4 text-xs">
-              <Scale className="h-4 w-4 text-amber-600" aria-hidden="true" />
-              <span className="font-semibold text-amber-800">
+          <div className="rounded-2xl border border-slate-200 bg-white p-6 sm:p-8 lg:col-span-7 dark:border-slate-800 dark:bg-slate-900">
+            <div className="flex items-center gap-2 border-b border-slate-100 pb-4 text-xs dark:border-slate-800">
+              <Scale className="h-4 w-4 text-amber-600 dark:text-amber-400" aria-hidden="true" />
+              <span className="font-semibold text-amber-800 dark:text-amber-300">
                 Pergunta de Desempate · Aproximação Numérica
               </span>
             </div>
 
             <h3
-              className="mt-5 text-lg font-semibold leading-snug text-slate-900 sm:text-xl"
+              className="mt-5 text-lg font-semibold leading-snug text-slate-900 sm:text-xl dark:text-slate-50"
               style={{ textWrap: 'balance' }}
             >
               {roomState.tiebreaker.prompt}
             </h3>
 
-            {/* If this device is one of the tied teams, let them submit directly */}
             {myTeam &&
               roomState.tiebreaker.targetTeamIds.includes(myTeam.id) &&
               !roomState.tiebreaker.revealed && (
-                <div className="mt-5 rounded-xl border border-sky-300 bg-sky-50/60 p-4">
-                  <p className="text-xs font-semibold text-slate-900">
+                <div className="mt-5 rounded-xl border border-sky-300 bg-sky-50/60 p-4 dark:border-sky-700 dark:bg-sky-950/35">
+                  <p className="text-xs font-semibold text-slate-900 dark:text-slate-100">
                     Palpite da sua equipe ({myTeam.name}):
                   </p>
                   <div className="mt-2 flex items-center gap-2">
@@ -1450,9 +1664,9 @@ export function KahootMultiplayerQuiz() {
                       value={tiebreakerInput}
                       onChange={(e) => setTiebreakerInput(e.target.value)}
                       placeholder="Digite o valor"
-                      className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 font-mono text-sm font-semibold text-slate-900"
+                      className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 font-mono text-sm font-semibold text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
                     />
-                    <span className="font-mono text-xs text-slate-600">
+                    <span className="font-mono text-xs text-slate-600 dark:text-slate-300">
                       {roomState.tiebreaker.unit}
                     </span>
                     <button
@@ -1469,14 +1683,13 @@ export function KahootMultiplayerQuiz() {
                     </button>
                   </div>
                   {roomState.tiebreaker.submittedTeamIds.includes(myTeam.id) && (
-                    <p className="mt-2 text-xs font-medium text-emerald-700">
+                    <p className="mt-2 text-xs font-medium text-emerald-700 dark:text-emerald-400">
                       Palpite registrado! Aguardando o Mestre revelar o valor oficial.
                     </p>
                   )}
                 </div>
               )}
 
-            {/* Host view: see tied teams' submission status & allow manual entry fallback */}
             <div className="mt-6 grid grid-cols-1 gap-3 sm:grid-cols-2">
               {roomState.tiebreaker.targetTeamIds.map((teamId) => {
                 const t = roomState.teamsInOrder.find((item) => item.id === teamId);
@@ -1492,13 +1705,15 @@ export function KahootMultiplayerQuiz() {
                     key={teamId}
                     className={`rounded-xl border p-4 ${
                       isWinner
-                        ? 'border-emerald-400 bg-emerald-50/70'
-                        : 'border-slate-200 bg-slate-50/60'
+                        ? 'border-emerald-400 bg-emerald-50/70 dark:border-emerald-600 dark:bg-emerald-950/35'
+                        : 'border-slate-200 bg-slate-50/60 dark:border-slate-800 dark:bg-slate-800/50'
                     }`}
                   >
                     <div className="flex items-center justify-between gap-2">
-                      <span className="text-sm font-semibold text-slate-900">{t.name}</span>
-                      <span className="font-mono text-xs font-semibold text-slate-600">
+                      <span className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+                        {t.name}
+                      </span>
+                      <span className="font-mono text-xs font-semibold text-slate-600 dark:text-slate-300">
                         {isWinner
                           ? 'Venceu (+1 pt)'
                           : submitted
@@ -1508,7 +1723,7 @@ export function KahootMultiplayerQuiz() {
                     </div>
 
                     {roomState.tiebreaker?.revealed && guess !== undefined && (
-                      <p className="mt-2 font-mono text-xs text-slate-700 tabular-nums">
+                      <p className="mt-2 font-mono text-xs text-slate-700 tabular-nums dark:text-slate-200">
                         Palpite: {guess} {roomState.tiebreaker.unit}
                       </p>
                     )}
@@ -1527,7 +1742,7 @@ export function KahootMultiplayerQuiz() {
                             setHostTiebreakerInputs((prev) => ({ ...prev, [teamId]: val }));
                           }}
                           placeholder="Digitar p/ equipe"
-                          className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 font-mono text-xs text-slate-900"
+                          className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 font-mono text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
                         />
                         <button
                           type="button"
@@ -1541,7 +1756,7 @@ export function KahootMultiplayerQuiz() {
                               });
                             }
                           }}
-                          className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                          className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
                         >
                           OK
                         </button>
@@ -1553,25 +1768,27 @@ export function KahootMultiplayerQuiz() {
             </div>
 
             {roomState.tiebreaker.revealed && (
-              <div className="mt-6 rounded-xl border border-emerald-200 bg-emerald-50/60 p-5">
-                <p className="font-mono text-sm font-semibold text-emerald-900 tabular-nums">
+              <div className="mt-6 rounded-xl border border-emerald-200 bg-emerald-50/60 p-5 dark:border-emerald-800 dark:bg-emerald-950/35">
+                <p className="font-mono text-sm font-semibold text-emerald-900 tabular-nums dark:text-emerald-200">
                   Valor oficial: {roomState.tiebreaker.correctValue} {roomState.tiebreaker.unit}
                 </p>
-                <p className="mt-2 text-sm text-slate-700">{roomState.tiebreaker.explanation}</p>
-                <p className="mt-2 text-xs text-slate-500">
+                <p className="mt-2 text-sm text-slate-700 dark:text-slate-200">
+                  {roomState.tiebreaker.explanation}
+                </p>
+                <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">
                   Fonte: {roomState.tiebreaker.sourceLabel}
                 </p>
               </div>
             )}
 
             {roomState.isHost && (
-              <div className="mt-6 flex justify-end border-t border-slate-100 pt-5">
+              <div className="mt-6 flex justify-end border-t border-slate-100 pt-5 dark:border-slate-800">
                 {!roomState.tiebreaker.revealed ? (
                   <button
                     type="button"
                     disabled={roomState.tiebreaker.submittedTeamIds.length < 2}
                     onClick={() => void sendAction({ type: 'host:reveal_tiebreaker' })}
-                    className="min-h-[42px] rounded-lg bg-slate-900 px-5 py-2 text-xs font-semibold text-white hover:bg-slate-800 disabled:bg-slate-200 disabled:text-slate-500"
+                    className="min-h-[42px] rounded-lg bg-slate-900 px-5 py-2 text-xs font-semibold text-white hover:bg-slate-800 disabled:bg-slate-200 disabled:text-slate-500 dark:bg-sky-600 dark:hover:bg-sky-700 dark:disabled:bg-slate-800"
                   >
                     Revelar valor oficial e desempatar
                   </button>
@@ -1594,20 +1811,20 @@ export function KahootMultiplayerQuiz() {
 
       {/* PHASE 5: FINAL PODIUM */}
       {roomState.phase === 'finished' && (
-        <div className="rounded-2xl border border-slate-200 bg-white p-6 sm:p-8">
+        <div className="rounded-2xl border border-slate-200 bg-white p-6 sm:p-8 dark:border-slate-800 dark:bg-slate-900">
           {roomState.tiedGroups.length > 0 && (
-            <div className="mb-6 flex flex-col gap-3 rounded-xl border border-amber-300 bg-amber-50/70 p-5 sm:flex-row sm:items-center sm:justify-between">
+            <div className="mb-6 flex flex-col gap-3 rounded-xl border border-amber-300 bg-amber-50/70 p-5 sm:flex-row sm:items-center sm:justify-between dark:border-amber-700/80 dark:bg-amber-950/35">
               <div className="flex items-start gap-3">
                 <AlertTriangle
-                  className="mt-0.5 h-5 w-5 shrink-0 text-amber-700"
+                  className="mt-0.5 h-5 w-5 shrink-0 text-amber-700 dark:text-amber-400"
                   aria-hidden="true"
                 />
                 <div>
-                  <h4 className="text-sm font-semibold text-slate-900">
+                  <h4 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
                     Empate detectado no {roomState.tiedGroups[0].rank}º lugar (
                     {roomState.tiedGroups[0].score} pts)
                   </h4>
-                  <p className="mt-1 text-xs text-slate-700">
+                  <p className="mt-1 text-xs text-slate-700 dark:text-slate-300">
                     Equipes: {roomState.tiedGroups[0].teamNames.join(', ')}
                   </p>
                 </div>
@@ -1622,7 +1839,7 @@ export function KahootMultiplayerQuiz() {
                       targetTeamIds: roomState.tiedGroups[0].teamIds,
                     })
                   }
-                  className="inline-flex min-h-[40px] items-center gap-2 rounded-lg bg-slate-900 px-4 py-2 text-xs font-semibold text-white hover:bg-slate-800 whitespace-nowrap shrink-0"
+                  className="inline-flex min-h-[40px] items-center gap-2 rounded-lg bg-slate-900 px-4 py-2 text-xs font-semibold text-white hover:bg-slate-800 whitespace-nowrap shrink-0 dark:bg-amber-600 dark:hover:bg-amber-700"
                 >
                   <Scale className="h-4 w-4" aria-hidden="true" />
                   <span>Iniciar desempate</span>
@@ -1631,12 +1848,12 @@ export function KahootMultiplayerQuiz() {
             </div>
           )}
 
-          <div className="flex flex-col gap-4 border-b border-slate-200 pb-6 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex flex-col gap-4 border-b border-slate-200 pb-6 sm:flex-row sm:items-center sm:justify-between dark:border-slate-800">
             <div>
-              <p className="text-xs font-medium tracking-wide text-sky-700">
+              <p className="text-xs font-medium tracking-wide text-sky-700 dark:text-sky-400">
                 Resultado Final · Sala {roomState.roomCode}
               </p>
-              <h3 className="mt-1.5 text-2xl font-semibold text-slate-900 sm:text-3xl">
+              <h3 className="mt-1.5 text-2xl font-semibold text-slate-900 sm:text-3xl dark:text-slate-50">
                 {roomState.leaderboard[0]
                   ? `${roomState.leaderboard[0].name} lidera com ${roomState.leaderboard[0].score} pontos`
                   : 'Partida encerrada'}
@@ -1655,31 +1872,47 @@ export function KahootMultiplayerQuiz() {
             )}
           </div>
 
-          <div className="mt-6">{renderLiveLeaderboard('Classificação Oficial (1º ao 8º lugar)')}</div>
+          <div className="mt-6">
+            <TopThreePodium
+              entries={roomState.leaderboard.slice(0, 3).map((team) => ({
+                id: team.id,
+                rank: team.rank,
+                name: team.name,
+                score: team.score,
+                correctCount: team.correctCount,
+                highlightSelf: team.claimedByMe,
+                subtitle: team.isHostTeam ? 'Equipe 6 · Mestre' : undefined,
+              }))}
+            />
+          </div>
+
+          <div className="mt-6">
+            {renderLiveLeaderboard('Classificação Oficial (1º ao 8º lugar)')}
+          </div>
         </div>
       )}
 
       {/* Full-Screen QR Zoom Modal */}
       {qrZoomOpen && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/65 p-4 backdrop-blur-xs"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/65 p-4 backdrop-blur-xs dark:bg-slate-950/75"
           role="dialog"
           aria-modal="true"
           onClick={() => setQrZoomOpen(false)}
         >
           <div
-            className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 text-center shadow-xl"
+            className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 text-center shadow-xl dark:border-slate-800 dark:bg-slate-900"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-              <span className="font-mono text-sm font-bold text-slate-900">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-3 dark:border-slate-800">
+              <span className="font-mono text-sm font-bold text-slate-900 dark:text-slate-100">
                 Sala {roomState.roomCode}
               </span>
               <button
                 type="button"
                 onClick={() => setQrZoomOpen(false)}
                 aria-label="Fechar QR Code"
-                className="flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50"
+                className="flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
               >
                 <X className="h-4 w-4" aria-hidden="true" />
               </button>
@@ -1689,11 +1922,11 @@ export function KahootMultiplayerQuiz() {
                 <img
                   src={qrDataUrl}
                   alt={`QR Code da sala ${roomState.roomCode}`}
-                  className="h-72 w-72 rounded-xl border border-slate-200 p-2"
+                  className="h-72 w-72 rounded-xl border border-slate-200 bg-white p-2 dark:border-slate-700"
                 />
               )}
             </div>
-            <p className="mt-3 text-xs text-slate-600">
+            <p className="mt-3 text-xs text-slate-600 dark:text-slate-400">
               Escaneie pelo celular para escolher sua equipe e entrar ao vivo.
             </p>
           </div>
