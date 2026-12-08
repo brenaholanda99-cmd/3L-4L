@@ -12,6 +12,8 @@ import {
   ExternalLink,
   LogOut,
   Maximize2,
+  Minimize2,
+  Monitor,
   Play,
   QrCode,
   Radio,
@@ -117,6 +119,7 @@ export function KahootMultiplayerQuiz({ onActiveGameChange }: KahootMultiplayerQ
   const [isJoining, setIsJoining] = useState(false);
   const [qrDataUrl, setQrDataUrl] = useState<string>('');
   const [qrZoomOpen, setQrZoomOpen] = useState(false);
+  const [projectorMode, setProjectorMode] = useState(false);
   const [rankingOpen, setRankingOpen] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
   const [secondsLeft, setSecondsLeft] = useState(0);
@@ -642,7 +645,56 @@ export function KahootMultiplayerQuiz({ onActiveGameChange }: KahootMultiplayerQ
     connectToP2PRoom(code, savedHostSecret ? 'host' : 'guest', savedHostSecret);
   };
 
+  const enterProjectorMode = useCallback(() => {
+    if (!roomState?.isHost) return;
+    setQrZoomOpen(false);
+    setProjectorMode(true);
+    try {
+      if (document.documentElement.requestFullscreen && !document.fullscreenElement) {
+        void document.documentElement.requestFullscreen().catch(() => {});
+      }
+    } catch {
+      // Ignore fullscreen permission restrictions inside iframes
+    }
+  }, [roomState?.isHost]);
+
+  const exitProjectorMode = useCallback(() => {
+    setProjectorMode(false);
+    try {
+      if (document.fullscreenElement && document.exitFullscreen) {
+        void document.exitFullscreen().catch(() => {});
+      }
+    } catch {
+      // Ignore fullscreen exit errors
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!roomState?.isHost && projectorMode) {
+      setProjectorMode(false);
+    }
+  }, [roomState?.isHost, projectorMode]);
+
+  useEffect(() => {
+    if (!projectorMode) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !rankingOpen && !qrZoomOpen) {
+        exitProjectorMode();
+      }
+    };
+    const onFullscreenChange = () => {
+      // Keep projector overlay usable even if user exits native fullscreen via browser bar
+    };
+    window.addEventListener('keydown', onKeyDown);
+    document.addEventListener('fullscreenchange', onFullscreenChange);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      document.removeEventListener('fullscreenchange', onFullscreenChange);
+    };
+  }, [projectorMode, rankingOpen, qrZoomOpen, exitProjectorMode]);
+
   const handleLeaveRoom = () => {
+    exitProjectorMode();
     cleanupNetwork();
     if (window.location.protocol.startsWith('http')) {
       const nextUrl = new URL(window.location.href);
@@ -990,6 +1042,17 @@ export function KahootMultiplayerQuiz({ onActiveGameChange }: KahootMultiplayerQ
 
         <div className="flex flex-wrap items-center gap-2">
           {isActiveMatch && renderRankingButton()}
+          {roomState.isHost && (
+            <button
+              type="button"
+              onClick={projectorMode ? exitProjectorMode : enterProjectorMode}
+              aria-pressed={projectorMode}
+              className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-sky-200 bg-sky-50 px-3 py-1.5 text-xs font-semibold text-sky-800 transition-colors hover:bg-sky-100 whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-600 dark:border-sky-800 dark:bg-sky-950/50 dark:text-sky-300 dark:hover:bg-sky-900/60"
+            >
+              <Monitor className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Modo Projetor</span>
+            </button>
+          )}
           {roomState.isHost && roomState.phase === 'lobby' && (
             <button
               type="button"
@@ -2093,6 +2156,499 @@ export function KahootMultiplayerQuiz({ onActiveGameChange }: KahootMultiplayerQ
 
           <div className="mt-6">
             {renderLiveLeaderboard('Classificação Oficial (1º ao 8º lugar)')}
+          </div>
+        </div>
+      )}
+
+      {/* Host-Only Full-Screen Projector Mode */}
+      {projectorMode && roomState.isHost && (
+        <div
+          className="fixed inset-0 z-40 flex flex-col overflow-y-auto bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100"
+          role="dialog"
+          aria-modal="true"
+          aria-label={`Modo Projetor · Sala ${roomState.roomCode}`}
+        >
+          {/* Minimal Projector Header */}
+          <header className="sticky top-0 z-10 border-b border-slate-200 bg-white/95 px-6 py-4 backdrop-blur-sm dark:border-slate-800 dark:bg-slate-900/95">
+            <div className="mx-auto flex max-w-[1280px] flex-wrap items-center justify-between gap-4">
+              <div className="flex flex-wrap items-center gap-3">
+                <span className="inline-flex items-center gap-2 rounded-lg border border-sky-200 bg-sky-50 px-3 py-1.5 font-mono text-sm font-bold tracking-wider text-sky-900 tabular-nums dark:border-sky-800 dark:bg-sky-950/60 dark:text-sky-200">
+                  <Monitor className="h-4 w-4 text-sky-700 dark:text-sky-400" aria-hidden="true" />
+                  <span>PIN {roomState.roomCode}</span>
+                </span>
+
+                <span className="text-sm font-semibold text-slate-700 dark:text-slate-300">
+                  {roomState.phase === 'lobby'
+                    ? `${roomState.teamsInOrder.filter((t) => t.connected).length}/8 equipes conectadas`
+                    : roomState.phase === 'question' || roomState.phase === 'reveal'
+                      ? `Rodada ${String(roomState.roundIndex + 1).padStart(2, '0')} de ${String(roomState.totalRounds).padStart(2, '0')} · ${roomState.answeredEligibleCount}/${roomState.eligibleTeamCount} responderam`
+                      : roomState.phase === 'tiebreaker'
+                        ? 'Desempate · Aproximação Numérica'
+                        : 'Pódio Final'}
+                </span>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2.5">
+                {isActiveMatch && renderRankingButton()}
+
+                {roomState.phase === 'lobby' && (
+                  <button
+                    type="button"
+                    onClick={() => void sendAction({ type: 'host:start_game' })}
+                    className="inline-flex min-h-[40px] items-center gap-2 rounded-lg bg-sky-600 px-4 py-2 text-xs font-semibold text-white hover:bg-sky-700 whitespace-nowrap shrink-0"
+                  >
+                    <Play className="h-4 w-4" aria-hidden="true" />
+                    <span>Iniciar Quiz</span>
+                  </button>
+                )}
+
+                {roomState.phase === 'reveal' && (
+                  <button
+                    type="button"
+                    onClick={() => void sendAction({ type: 'host:next_round' })}
+                    className="inline-flex min-h-[40px] items-center gap-2 rounded-lg bg-sky-600 px-4 py-2 text-xs font-semibold text-white hover:bg-sky-700 whitespace-nowrap shrink-0"
+                  >
+                    <span>
+                      {roomState.roundIndex + 1 === roomState.totalRounds
+                        ? 'Ver pódio final'
+                        : 'Próxima afirmação'}
+                    </span>
+                    <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                  </button>
+                )}
+
+                {roomState.phase === 'finished' && (
+                  <button
+                    type="button"
+                    onClick={() => void sendAction({ type: 'host:reset_room' })}
+                    className="inline-flex min-h-[40px] items-center gap-2 rounded-lg bg-sky-600 px-4 py-2 text-xs font-semibold text-white hover:bg-sky-700 whitespace-nowrap shrink-0"
+                  >
+                    <RotateCcw className="h-4 w-4" aria-hidden="true" />
+                    <span>Nova partida</span>
+                  </button>
+                )}
+
+                <button
+                  type="button"
+                  onClick={exitProjectorMode}
+                  className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 whitespace-nowrap shrink-0 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
+                >
+                  <Minimize2 className="h-4 w-4" aria-hidden="true" />
+                  <span>Sair do Projetor</span>
+                </button>
+              </div>
+            </div>
+          </header>
+
+          {/* Projector Body */}
+          <div className="mx-auto flex w-full max-w-[1280px] flex-1 flex-col justify-center px-6 py-8 sm:px-10">
+            {/* PROJECTOR LOBBY */}
+            {roomState.phase === 'lobby' && (
+              <div className="grid grid-cols-1 gap-8 lg:grid-cols-12 lg:items-center">
+                <div className="rounded-2xl border border-slate-200 bg-white p-8 text-center lg:col-span-5 dark:border-slate-800 dark:bg-slate-900">
+                  <p className="text-xs font-semibold tracking-wide text-sky-700 dark:text-sky-400">
+                    Entre pelo celular com o PIN ou QR Code
+                  </p>
+                  <p className="mt-2 font-mono text-5xl font-bold tracking-[0.2em] text-slate-900 tabular-nums sm:text-6xl dark:text-slate-50">
+                    {roomState.roomCode}
+                  </p>
+                  <div className="mt-6 flex justify-center">
+                    {qrDataUrl && (
+                      <img
+                        src={qrDataUrl}
+                        alt={`QR Code ampliado da sala ${roomState.roomCode}`}
+                        className="h-72 w-72 rounded-2xl border border-slate-200 bg-white p-3 sm:h-80 sm:w-80 dark:border-slate-700"
+                      />
+                    )}
+                  </div>
+                  <p className="mt-4 text-sm text-slate-600 dark:text-slate-300">
+                    {roomState.settings.questionCount} afirmações · {roomState.settings.roundSeconds}s por rodada
+                  </p>
+                </div>
+
+                <div className="rounded-2xl border border-slate-200 bg-white p-8 lg:col-span-7 dark:border-slate-800 dark:bg-slate-900">
+                  <div className="flex items-center justify-between border-b border-slate-100 pb-4 dark:border-slate-800">
+                    <h3 className="text-2xl font-bold text-slate-900 dark:text-slate-50">
+                      Equipes na sala
+                    </h3>
+                    <span className="font-mono text-base font-bold text-sky-700 tabular-nums dark:text-sky-400">
+                      {roomState.teamsInOrder.filter((t) => t.connected).length}/8 conectadas
+                    </span>
+                  </div>
+
+                  <div className="mt-5 grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+                    {roomState.teamsInOrder.map((team) => (
+                      <div
+                        key={team.id}
+                        className={`flex items-center justify-between gap-3 rounded-xl border px-4 py-3.5 ${
+                          team.connected
+                            ? 'border-emerald-300 bg-emerald-50/70 dark:border-emerald-700 dark:bg-emerald-950/35'
+                            : team.isHostTeam
+                              ? 'border-sky-300 bg-sky-50/60 dark:border-sky-700 dark:bg-sky-950/30'
+                              : 'border-slate-200 bg-slate-50/60 dark:border-slate-800 dark:bg-slate-800/40'
+                        }`}
+                      >
+                        <div className="min-w-0">
+                          <p className="font-mono text-xs text-slate-500 dark:text-slate-400">
+                            Equipe {String(team.order).padStart(2, '0')}
+                          </p>
+                          <p className="truncate text-base font-semibold text-slate-900 dark:text-slate-100">
+                            {team.name}
+                          </p>
+                        </div>
+                        <span
+                          className={`shrink-0 text-xs font-bold ${
+                            team.connected
+                              ? 'text-emerald-700 dark:text-emerald-400'
+                              : team.isHostTeam
+                                ? 'text-sky-700 dark:text-sky-400'
+                                : 'text-slate-400 dark:text-slate-500'
+                          }`}
+                        >
+                          {team.connected ? 'Pronta' : team.isHostTeam ? 'Mestre' : 'Aguardando'}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* PROJECTOR QUESTION & REVEAL */}
+            {(roomState.phase === 'question' || roomState.phase === 'reveal') &&
+              roomState.currentQuestion && (
+                <div className="rounded-3xl border border-slate-200 bg-white p-8 shadow-sm sm:p-10 dark:border-slate-800 dark:bg-slate-900">
+                  <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-100 pb-5 dark:border-slate-800">
+                    <div className="flex flex-wrap items-center gap-3 text-sm font-medium text-slate-600 dark:text-slate-300">
+                      <span className="font-mono font-bold text-slate-900 tabular-nums dark:text-slate-100">
+                        Rodada {String(roomState.roundIndex + 1).padStart(2, '0')} /{' '}
+                        {String(roomState.totalRounds).padStart(2, '0')}
+                      </span>
+                      <span aria-hidden="true">·</span>
+                      <span>{currentAxisInfo?.title}</span>
+                      <span aria-hidden="true">·</span>
+                      <span>{roomState.currentQuestion.focusLayer}</span>
+                    </div>
+
+                    {roomState.phase === 'question' && (
+                      <div
+                        className={`flex items-center gap-2 font-mono text-3xl font-bold tabular-nums sm:text-4xl ${
+                          secondsLeft <= 7
+                            ? 'text-red-600 dark:text-red-400'
+                            : 'text-sky-700 dark:text-sky-400'
+                        }`}
+                      >
+                        <Clock className="h-7 w-7" aria-hidden="true" />
+                        <span>{secondsLeft}s</span>
+                      </div>
+                    )}
+                  </div>
+
+                  {roomState.phase === 'question' && (
+                    <div className="mt-5 h-3 w-full overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
+                      <div
+                        className={`h-full transition-all duration-300 ${
+                          secondsLeft <= 7 ? 'bg-red-600' : 'bg-sky-600'
+                        }`}
+                        style={{
+                          width: `${Math.min(
+                            100,
+                            Math.round((secondsLeft / roomState.settings.roundSeconds) * 100)
+                          )}%`,
+                        }}
+                      />
+                    </div>
+                  )}
+
+                  <h3
+                    className="mt-8 text-2xl font-semibold leading-snug text-slate-900 sm:text-4xl lg:text-[2.5rem] lg:leading-[1.22] dark:text-slate-50"
+                    style={{ textWrap: 'balance' }}
+                  >
+                    &ldquo;{roomState.currentQuestion.statement}&rdquo;
+                  </h3>
+
+                  {/* Large Options Stage */}
+                  <div className="mt-9 grid grid-cols-1 gap-5 sm:grid-cols-2">
+                    {[true, false].map((optVal) => {
+                      const isRevealed = roomState.phase === 'reveal';
+                      const isRightOpt = roomState.currentQuestion?.isTrue === optVal;
+                      const canClickHere =
+                        roomState.phase === 'question' &&
+                        myCanAnswer &&
+                        !myTeam?.hasAnsweredCurrent;
+
+                      const countForOption = roomState.teamsInOrder.filter(
+                        (t) =>
+                          (t.claimed || t.hasAnsweredCurrent) &&
+                          (roomState.settings.hostParticipates || !t.isHostTeam) &&
+                          t.currentChoice === optVal
+                      ).length;
+
+                      let boxClass = optVal
+                        ? 'border-emerald-300 bg-emerald-50/70 text-emerald-950 dark:border-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-100'
+                        : 'border-red-300 bg-red-50/70 text-red-950 dark:border-red-700 dark:bg-red-950/40 dark:text-red-100';
+
+                      if (isRevealed) {
+                        boxClass = isRightOpt
+                          ? 'border-emerald-500 bg-emerald-50 text-emerald-950 ring-2 ring-emerald-500/40 dark:border-emerald-500 dark:bg-emerald-950/60 dark:text-emerald-50'
+                          : 'border-slate-200 bg-slate-50/50 text-slate-400 opacity-55 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-500';
+                      }
+
+                      if (canClickHere) {
+                        return (
+                          <button
+                            key={String(optVal)}
+                            type="button"
+                            onClick={() =>
+                              void sendAction({ type: 'player:submit_answer', choice: optVal })
+                            }
+                            className={`flex min-h-[120px] items-center justify-center gap-4 rounded-2xl border p-6 text-2xl font-bold transition-colors sm:text-3xl ${
+                              optVal
+                                ? 'border-emerald-300 bg-emerald-50/75 text-emerald-950 hover:bg-emerald-600 hover:text-white dark:border-emerald-700 dark:bg-emerald-950/45 dark:text-emerald-100 dark:hover:bg-emerald-600'
+                                : 'border-red-300 bg-red-50/75 text-red-950 hover:bg-red-600 hover:text-white dark:border-red-700 dark:bg-red-950/45 dark:text-red-100 dark:hover:bg-red-600'
+                            }`}
+                          >
+                            {optVal ? (
+                              <CheckCircle2 className="h-8 w-8 shrink-0" aria-hidden="true" />
+                            ) : (
+                              <XCircle className="h-8 w-8 shrink-0" aria-hidden="true" />
+                            )}
+                            <span>{optVal ? 'Verdadeiro' : 'Falso'}</span>
+                          </button>
+                        );
+                      }
+
+                      return (
+                        <div
+                          key={String(optVal)}
+                          className={`flex min-h-[120px] flex-col items-center justify-center gap-2 rounded-2xl border p-6 text-2xl font-bold transition-colors sm:text-3xl ${boxClass}`}
+                        >
+                          <div className="flex items-center gap-3.5">
+                            {optVal ? (
+                              <CheckCircle2 className="h-8 w-8 shrink-0" aria-hidden="true" />
+                            ) : (
+                              <XCircle className="h-8 w-8 shrink-0" aria-hidden="true" />
+                            )}
+                            <span>{optVal ? 'Verdadeiro' : 'Falso'}</span>
+                          </div>
+                          {isRevealed && (
+                            <span className="font-mono text-sm font-semibold opacity-80 tabular-nums">
+                              {countForOption}{' '}
+                              {countForOption === 1 ? 'equipe marcou' : 'equipes marcaram'}
+                            </span>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+
+                  {roomState.phase === 'question' && (
+                    <div className="mt-7 flex flex-wrap items-center justify-between gap-4 border-t border-slate-100 pt-5 text-sm dark:border-slate-800">
+                      <span className="font-mono font-semibold text-slate-700 tabular-nums dark:text-slate-300">
+                        {roomState.answeredEligibleCount}/{roomState.eligibleTeamCount} equipes
+                        responderam
+                      </span>
+                      <span className="text-slate-600 dark:text-slate-300">
+                        {myCanAnswer && myTeam?.hasAnsweredCurrent
+                          ? 'Resposta da Equipe 6 registrada (oculta até o gabarito) · aguardando demais equipes...'
+                          : 'O gabarito abre automaticamente quando todos responderem ou o tempo acabar'}
+                      </span>
+                    </div>
+                  )}
+
+                  {roomState.phase === 'reveal' && (
+                    <div className="mt-8 space-y-5 border-t border-slate-100 pt-6 dark:border-slate-800">
+                      <div className="rounded-2xl border border-slate-200 bg-slate-50 p-6 dark:border-slate-800 dark:bg-slate-800/60">
+                        <p className="text-base font-bold text-slate-900 sm:text-lg dark:text-slate-50">
+                          Gabarito:{' '}
+                          {roomState.currentQuestion.isTrue ? 'Verdadeiro' : 'Falso'}
+                        </p>
+                        <p className="mt-2 text-base leading-relaxed text-slate-700 sm:text-lg dark:text-slate-200">
+                          {roomState.currentQuestion.explanation}
+                        </p>
+                        <p className="mt-2 text-xs font-medium text-slate-500 dark:text-slate-400">
+                          Fonte: {roomState.currentQuestion.sourceLabel}
+                        </p>
+                      </div>
+
+                      <div className="flex flex-wrap items-center justify-between gap-4">
+                        <div className="flex flex-wrap gap-2">
+                          {roomState.teamsInOrder
+                            .filter(
+                              (t) =>
+                                (t.claimed || t.hasAnsweredCurrent) &&
+                                (roomState.settings.hostParticipates || !t.isHostTeam)
+                            )
+                            .map((t) => (
+                              <span
+                                key={t.id}
+                                className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold ${
+                                  t.lastRoundCorrect === true
+                                    ? 'border-emerald-300 bg-emerald-50 text-emerald-900 dark:border-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-200'
+                                    : 'border-slate-200 bg-white text-slate-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300'
+                                }`}
+                              >
+                                <span>{t.name}</span>
+                                <span className="font-mono tabular-nums">
+                                  {t.lastRoundDelta > 0 ? `+${t.lastRoundDelta}` : '0'}
+                                </span>
+                              </span>
+                            ))}
+                        </div>
+
+                        <button
+                          type="button"
+                          onClick={() => void sendAction({ type: 'host:next_round' })}
+                          className="inline-flex min-h-[46px] items-center gap-2 rounded-xl bg-sky-600 px-6 py-2.5 text-sm font-semibold text-white hover:bg-sky-700 whitespace-nowrap shrink-0"
+                        >
+                          <span>
+                            {roomState.roundIndex + 1 === roomState.totalRounds
+                              ? 'Ver pódio final'
+                              : 'Próxima afirmação'}
+                          </span>
+                          <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
+
+            {/* PROJECTOR TIEBREAKER */}
+            {roomState.phase === 'tiebreaker' && roomState.tiebreaker && (
+              <div className="rounded-3xl border border-slate-200 bg-white p-8 shadow-sm sm:p-10 dark:border-slate-800 dark:bg-slate-900">
+                <div className="flex items-center gap-2 border-b border-slate-100 pb-4 text-sm font-semibold text-amber-800 dark:border-slate-800 dark:text-amber-300">
+                  <Scale className="h-5 w-5" aria-hidden="true" />
+                  <span>Pergunta de Desempate · Aproximação Numérica</span>
+                </div>
+                <h3
+                  className="mt-6 text-2xl font-semibold leading-snug text-slate-900 sm:text-3xl dark:text-slate-50"
+                  style={{ textWrap: 'balance' }}
+                >
+                  {roomState.tiebreaker.prompt}
+                </h3>
+
+                <div className="mt-7 grid grid-cols-1 gap-4 sm:grid-cols-2">
+                  {roomState.tiebreaker.targetTeamIds.map((teamId) => {
+                    const t = roomState.teamsInOrder.find((item) => item.id === teamId);
+                    if (!t) return null;
+                    const submitted = roomState.tiebreaker?.submittedTeamIds.includes(teamId);
+                    const guess = roomState.tiebreaker?.guesses[teamId];
+                    const isWinner =
+                      roomState.tiebreaker?.revealed &&
+                      roomState.tiebreaker.winners.includes(teamId);
+                    return (
+                      <div
+                        key={teamId}
+                        className={`rounded-2xl border p-5 ${
+                          isWinner
+                            ? 'border-emerald-400 bg-emerald-50/70 dark:border-emerald-600 dark:bg-emerald-950/35'
+                            : 'border-slate-200 bg-slate-50/60 dark:border-slate-800 dark:bg-slate-800/50'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-lg font-semibold text-slate-900 dark:text-slate-100">
+                            {t.name}
+                          </span>
+                          <span className="font-mono text-sm font-semibold text-slate-600 dark:text-slate-300">
+                            {isWinner
+                              ? 'Venceu (+1 pt)'
+                              : submitted
+                                ? 'Palpite salvo'
+                                : 'Aguardando'}
+                          </span>
+                        </div>
+                        {roomState.tiebreaker?.revealed && guess !== undefined && (
+                          <p className="mt-2 font-mono text-base font-bold text-slate-800 tabular-nums dark:text-slate-100">
+                            Palpite: {guess} {roomState.tiebreaker.unit}
+                          </p>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+
+                {roomState.tiebreaker.revealed && (
+                  <div className="mt-6 rounded-2xl border border-emerald-200 bg-emerald-50/60 p-6 dark:border-emerald-800 dark:bg-emerald-950/35">
+                    <p className="font-mono text-lg font-bold text-emerald-900 tabular-nums dark:text-emerald-200">
+                      Valor oficial: {roomState.tiebreaker.correctValue} {roomState.tiebreaker.unit}
+                    </p>
+                    <p className="mt-2 text-base text-slate-700 dark:text-slate-200">
+                      {roomState.tiebreaker.explanation}
+                    </p>
+                  </div>
+                )}
+
+                <div className="mt-7 flex justify-end border-t border-slate-100 pt-5 dark:border-slate-800">
+                  {!roomState.tiebreaker.revealed ? (
+                    <button
+                      type="button"
+                      disabled={roomState.tiebreaker.submittedTeamIds.length < 2}
+                      onClick={() => void sendAction({ type: 'host:reveal_tiebreaker' })}
+                      className="min-h-[46px] rounded-xl bg-slate-900 px-6 py-2.5 text-sm font-semibold text-white hover:bg-slate-800 disabled:bg-slate-200 disabled:text-slate-500 dark:bg-sky-600 dark:hover:bg-sky-700 dark:disabled:bg-slate-800"
+                    >
+                      Revelar valor oficial e desempatar
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => void sendAction({ type: 'host:finish_tiebreaker' })}
+                      className="min-h-[46px] rounded-xl bg-sky-600 px-6 py-2.5 text-sm font-semibold text-white hover:bg-sky-700"
+                    >
+                      Ver classificação final
+                    </button>
+                  )}
+                </div>
+              </div>
+            )}
+
+            {/* PROJECTOR FINAL PODIUM */}
+            {roomState.phase === 'finished' && (
+              <div className="rounded-3xl border border-slate-200 bg-white p-8 shadow-sm sm:p-10 dark:border-slate-800 dark:bg-slate-900">
+                <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-200 pb-6 dark:border-slate-800">
+                  <div>
+                    <p className="text-sm font-semibold text-sky-700 dark:text-sky-400">
+                      Resultado Final · Sala {roomState.roomCode}
+                    </p>
+                    <h3 className="mt-1 text-3xl font-bold text-slate-900 sm:text-4xl dark:text-slate-50">
+                      {podiumTeams[0]
+                        ? `${podiumTeams[0].name} venceu com ${podiumTeams[0].score} pontos`
+                        : 'Partida encerrada'}
+                    </h3>
+                  </div>
+
+                  {roomState.tiedGroups.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        void sendAction({
+                          type: 'host:start_tiebreaker',
+                          targetTeamIds: roomState.tiedGroups[0].teamIds,
+                        })
+                      }
+                      className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-amber-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-amber-700 whitespace-nowrap shrink-0"
+                    >
+                      <Scale className="h-4 w-4" aria-hidden="true" />
+                      <span>Iniciar desempate</span>
+                    </button>
+                  )}
+                </div>
+
+                <div className="mt-8">
+                  <TopThreePodium
+                    entries={podiumTeams.slice(0, 3).map((team) => ({
+                      id: team.id,
+                      rank: team.rank,
+                      name: team.name,
+                      score: team.score,
+                      correctCount: team.correctCount,
+                      highlightSelf: team.claimedByMe,
+                      subtitle: team.isHostTeam ? 'Equipe 6 · Mestre' : undefined,
+                    }))}
+                  />
+                </div>
+              </div>
+            )}
           </div>
         </div>
       )}
