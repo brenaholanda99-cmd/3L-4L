@@ -195,13 +195,13 @@ export default function App() {
         {!isQuizFocused && (
         <section
           id="visao-geral"
-          className="spotlight-section border-b border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900"
+          className="border-b border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900"
           aria-labelledby="hero-heading"
         >
-          <div className="spotlight-cards mx-auto max-w-[1200px] px-4 py-12 sm:px-6 lg:px-8 lg:py-16">
+          <div className="mx-auto max-w-[1200px] px-4 py-12 sm:px-6 lg:px-8 lg:py-16">
             <div className="grid grid-cols-1 gap-10 lg:grid-cols-12 lg:items-stretch">
               {/* Hero Copy (6 cols) */}
-              <div data-reveal="" className="spotlight-card flex flex-col justify-center lg:col-span-6">
+              <div data-reveal="" className="flex flex-col justify-center lg:col-span-6">
                 <div>
                   <p className="text-xs font-medium tracking-wide text-sky-700 dark:text-sky-400">
                     Terceirização (3PL) & Quarteirização (4PL) na Logística
@@ -223,11 +223,11 @@ export default function App() {
                   </p>
                 </div>
 
-                <div className="spotlight-group mt-7 flex flex-wrap items-center gap-3">
+                <div className="mt-7 flex flex-wrap items-center gap-3">
                   <button
                     type="button"
                     onClick={() => scrollToQuiz('live_kahoot', 'all')}
-                    className="spotlight-item inline-flex min-h-[44px] items-center gap-2 rounded-lg bg-sky-600 px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-sky-700 whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-600"
+                    className="inline-flex min-h-[44px] items-center gap-2 rounded-lg bg-sky-600 px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-sky-700 whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-600"
                   >
                     <span>Iniciar Quiz (8 equipes)</span>
                     <ArrowRight className="h-4 w-4" aria-hidden="true" />
@@ -235,7 +235,7 @@ export default function App() {
 
                   <a
                     href="#simulador"
-                    className="spotlight-item inline-flex min-h-[44px] items-center gap-2 rounded-lg border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 transition-colors hover:bg-slate-50 whitespace-nowrap shrink-0 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
+                    className="inline-flex min-h-[44px] items-center gap-2 rounded-lg border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 transition-colors hover:bg-slate-50 whitespace-nowrap shrink-0 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
                   >
                     <span>Explorar simulador 1PL–5PL</span>
                     <ArrowDown className="h-4 w-4" aria-hidden="true" />
@@ -244,7 +244,7 @@ export default function App() {
               </div>
 
               {/* Hero Visual (6 cols) */}
-              <div data-reveal="" className="spotlight-card lg:col-span-6">
+              <div data-reveal="" className="lg:col-span-6">
                 <div className="relative h-full min-h-[260px] overflow-hidden rounded-2xl border border-slate-200 bg-slate-100 dark:border-slate-800 dark:bg-slate-800">
                   {!imageFailed ? (
                     <img
@@ -276,7 +276,7 @@ export default function App() {
                 <div
                   key={stat.id}
                   data-reveal=""
-                  className="spotlight-card rounded-xl border border-slate-200 bg-slate-50/70 p-4 dark:border-slate-800 dark:bg-slate-800/60"
+                  className="rounded-xl border border-slate-200 bg-slate-50/70 p-4 dark:border-slate-800 dark:bg-slate-800/60"
                 >
                   <div className="flex items-baseline justify-between gap-2">
                     <span className="font-mono text-2xl font-semibold text-slate-900 tabular-nums dark:text-slate-50">

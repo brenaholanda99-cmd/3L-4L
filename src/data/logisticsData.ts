@@ -653,6 +653,19 @@ export const LEGAL_MILESTONES: LegalMilestone[] = [
   },
 ];
 
+export const ABNT_REFERENCES: string[] = [
+  'ABOL — ASSOCIAÇÃO BRASILEIRA DE OPERADORES LOGÍSTICOS; ILOS. Perfil dos Operadores Logísticos no Brasil. São Paulo: ABOL, 2026.',
+  'BRASIL. Decreto-Lei nº 5.452, de 1º de maio de 1943. Aprova a Consolidação das Leis do Trabalho (CLT). Diário Oficial da União, Rio de Janeiro, 9 ago. 1943.',
+  'BRASIL. Lei nº 6.019, de 3 de janeiro de 1974. Dispõe sobre o trabalho temporário nas empresas urbanas e sobre as relações de trabalho na empresa de prestação de serviços a terceiros. Diário Oficial da União, Brasília, DF, 4 jan. 1974.',
+  'BRASIL. Lei nº 13.429, de 31 de março de 2017. Altera dispositivos da Lei nº 6.019, de 3 de janeiro de 1974, e dispõe sobre as relações de trabalho na empresa de prestação de serviços a terceiros. Diário Oficial da União, Brasília, DF, 31 mar. 2017.',
+  'BRASIL. Supremo Tribunal Federal (Plenário). Arguição de Descumprimento de Preceito Fundamental 324 (ADPF 324) e Recurso Extraordinário 958.252 (Tema 725 de Repercussão Geral). Relatores: Min. Roberto Barroso e Min. Luiz Fux. Julgado em 30 ago. 2018.',
+  'BRASIL. Tribunal Superior do Trabalho. Súmula nº 331. Contrato de prestação de serviços. Legalidade. Brasília, DF: TST, 2011.',
+  'CNI — CONFEDERAÇÃO NACIONAL DA INDÚSTRIA. Sondagem Especial: Terceirização na Indústria Brasileira. Brasília, DF: CNI, 2018.',
+  'DIEESE — DEPARTAMENTO INTERSINDICAL DE ESTATÍSTICA E ESTUDOS SOCIOECONÔMICOS. Terceirização e precarização das condições de trabalho: Nota Técnica nº 172. São Paulo: DIEESE, 2017.',
+  'ILOS — INSTITUTO DE LOGÍSTICA E SUPPLY CHAIN. Custos Logísticos e o Impacto nas Empresas Brasileiras (2025–2026). Rio de Janeiro: ILOS, 2026.',
+  `TERCEIRIZAÇÃO e Quarteirização na Logística. Apresentação de slides (WPS Docs). Disponível em: ${WPS_PRESENTATION_URL}.`,
+];
+
 export const TRUE_FALSE_QUESTIONS: TrueFalseQuestion[] = [
   {
     id: 'vf1',

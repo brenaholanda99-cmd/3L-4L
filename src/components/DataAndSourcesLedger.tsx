@@ -1,5 +1,6 @@
-import { ExternalLink, Scale, FileSpreadsheet, BarChart3 } from 'lucide-react';
+import { ExternalLink, Scale, FileSpreadsheet, BarChart3, BookOpen } from 'lucide-react';
 import {
+  ABNT_REFERENCES,
   LEGAL_MILESTONES,
   VERIFIED_STATS,
   WPS_PRESENTATION_TITLE,
@@ -200,10 +201,30 @@ export function DataAndSourcesLedger() {
           </div>
 
           <p className="text-[11px] leading-relaxed text-slate-500 dark:text-slate-400">
-            Fontes consultadas: ILOS (Custos Logísticos no Brasil 2025–2026), ABOL (Perfil dos
-            Operadores Logísticos), CNI, DIEESE/RAIS, Lei nº 13.429/2017 e STF (ADPF 324 / RE 958.252).
+            Fontes consultadas: ILOS (Custos Logísticos e o Impacto nas Empresas Brasileiras), ABOL
+            (Perfil dos Operadores Logísticos 2026), CNI (Sondagens Especiais), DIEESE (Nota Técnica
+            172), Lei nº 13.429/2017 e STF (ADPF 324 / RE 958.252). Lista completa em Referências.
           </p>
         </div>
+      </div>
+
+      {/* ABNT References */}
+      <div
+        id="referencias"
+        data-reveal=""
+        className="spotlight-card mt-8 rounded-2xl border border-slate-200 bg-white p-6 dark:border-slate-800 dark:bg-slate-900"
+      >
+        <div className="flex items-center gap-2 border-b border-slate-100 pb-4 dark:border-slate-800">
+          <BookOpen className="h-4 w-4 text-sky-700 dark:text-sky-400" aria-hidden="true" />
+          <h3 className="text-base font-semibold text-slate-900 dark:text-slate-100">Referências</h3>
+        </div>
+        <ul className="spotlight-group mt-4 space-y-3 text-xs leading-relaxed text-slate-700 sm:text-sm dark:text-slate-300">
+          {ABNT_REFERENCES.map((ref) => (
+            <li key={ref} className="spotlight-item break-words">
+              {ref}
+            </li>
+          ))}
+        </ul>
       </div>
       </div>
     </section>
